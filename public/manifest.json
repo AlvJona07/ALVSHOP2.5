@@ -1,0 +1,17 @@
+{
+  "name": "ALV SHOP v2.0",
+  "short_name": "ALV SHOP",
+  "description": "Recargas de videojuegos, streaming y bienes digitales al instante.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090B10",
+  "theme_color": "#0066FF",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "48x48",
+      "type": "image/x-icon"
+    }
+  ]
+}

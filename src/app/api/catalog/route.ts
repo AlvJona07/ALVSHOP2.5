@@ -1,0 +1,87 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { cacheGet, cacheSet } from "@/lib/redis/store";
+
+interface BaseCatalogRow {
+  id: string;
+  parent_id: string | null;
+  level: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  image_url: string | null;
+  has_children: boolean;
+  stock_batch_id: string | null;
+  is_featured: boolean;
+  sort_order: number;
+  catalog_custom_fields: unknown[];
+}
+
+export async function GET(req: NextRequest) {
+  const supabase = await createSupabaseServerClient();
+  const includeTree = req.nextUrl.searchParams.get("tree") === "1";
+
+  let baseItems = await cacheGet<BaseCatalogRow[]>("alv:catalog:base:v1");
+
+  if (!baseItems) {
+    const { data } = await supabase
+      .from("catalog_items")
+      .select("*, catalog_custom_fields(*)")
+      .eq("is_active", true)
+      .order("sort_order");
+    baseItems = (data ?? []) as unknown as BaseCatalogRow[];
+    await cacheSet("alv:catalog:base:v1", baseItems, 120);
+  }
+
+  const activeSet = new Set(baseItems.map((i) => i.id));
+  const byId = new Map(baseItems.map((i) => [i.id, i]));
+
+  function isPathVisible(item: BaseCatalogRow): boolean {
+    const visited = new Set<string>();
+    let cur: BaseCatalogRow | undefined = item;
+    while (cur) {
+      if (visited.has(cur.id)) return false;
+      visited.add(cur.id);
+      if (!activeSet.has(cur.id)) return false;
+      if (!cur.parent_id) return true;
+      cur = byId.get(cur.parent_id);
+    }
+    return false;
+  }
+
+  const visibleItems = baseItems.filter(isPathVisible);
+
+  const sellableIds = visibleItems.filter((i) => !i.has_children).map((i) => i.id);
+  const metaMap = new Map<string, { price_usd: number; stock_available: number | null }>();
+
+  if (sellableIds.length > 0) {
+    const { data: metaRows } = await supabase.rpc("catalog_item_meta", {
+      p_item_ids: sellableIds,
+    });
+    (metaRows || []).forEach((m) => {
+      metaMap.set(m.item_id, {
+        price_usd: Number(m.price_usd || 0),
+        stock_available: m.stock_available,
+      });
+    });
+  }
+
+  const enriched = visibleItems.map((it) => {
+    const meta = metaMap.get(it.id);
+    return {
+      ...it,
+      price_usd: meta?.price_usd ?? 0,
+      stock_available: meta?.stock_available ?? null,
+      custom_fields: it.catalog_custom_fields || [],
+    };
+  });
+
+  if (includeTree) {
+    return NextResponse.json({ items: enriched });
+  }
+
+  return NextResponse.json({
+    categories: enriched.filter((i) => i.parent_id === null),
+    featuredSellable: enriched.filter((i) => !i.has_children).slice(0, 8),
+  });
+}

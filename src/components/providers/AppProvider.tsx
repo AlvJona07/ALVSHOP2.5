@@ -1,0 +1,308 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { CurrencyInfo, CustomerRank, UserRole } from "@/lib/constants";
+
+export interface BrandingState {
+  store_name: string;
+  logo_url: string | null;
+  hero_media_type: "image" | "video";
+  hero_media_url: string | null;
+  hero_title: string;
+  hero_subtitle: string;
+  hero_cta_text: string;
+  hero_cta_url: string;
+  primary_color: string;
+  accent_color: string;
+  button_radius: string;
+  button_style: string;
+  christmas_mode: boolean;
+  snow_enabled: boolean;
+  whatsapp_number: string;
+  whatsapp_message: string;
+  footer_description: string;
+  maintenance_mode: boolean;
+}
+
+export interface ProfileState {
+  id: string;
+  full_name: string;
+  email: string;
+  whatsapp_country_code: string;
+  whatsapp_number: string;
+  country: string | null;
+  nickname: string | null;
+  age: number | null;
+  avatar_url: string | null;
+  bio: string | null;
+  role: UserRole;
+  rank: CustomerRank;
+  base_rank: CustomerRank;
+  rank_expires_at: string | null;
+  admin_permissions: string[];
+  is_guest: boolean;
+  is_suspended: boolean;
+  mfa_required: boolean;
+}
+
+export interface PaymentMethodInfo {
+  id: string;
+  name: string;
+  kind: "wallet" | "binance_pay" | "manual";
+  currency_code: string;
+  instructions: string | null;
+  account_details: Record<string, string>;
+  binance_pay_id: string | null;
+  binance_email: string | null;
+  qr_image_url: string | null;
+  logo_url: string | null;
+  auto_verify: boolean;
+  allow_topup: boolean;
+  allow_checkout: boolean;
+}
+
+export interface SocialLinkInfo {
+  id: string;
+  label: string;
+  icon_url: string | null;
+  url: string;
+}
+
+interface AppContextValue {
+  branding: BrandingState;
+  currencies: CurrencyInfo[];
+  activeCurrency: CurrencyInfo;
+  setCurrencyCode: (code: string) => void;
+  paymentMethods: PaymentMethodInfo[];
+  socialLinks: SocialLinkInfo[];
+  profile: ProfileState | null;
+  effectiveRank: CustomerRank;
+  walletBalanceUsd: string;
+  unreadNotifications: number;
+  topupModalOpen: boolean;
+  openTopupModal: () => void;
+  closeTopupModal: () => void;
+  refreshUserState: () => Promise<void>;
+  refreshGlobalConfig: () => Promise<void>;
+}
+
+const DEFAULT_BRANDING: BrandingState = {
+  store_name: "ALV SHOP",
+  logo_url: null,
+  hero_media_type: "image",
+  hero_media_url: null,
+  hero_title: "Recargas y servicios digitales al instante",
+  hero_subtitle: "Diamantes, streaming y gift cards con acreditación automática.",
+  hero_cta_text: "Ir a la tienda",
+  hero_cta_url: "/tienda",
+  primary_color: "#0066FF",
+  accent_color: "#38BDF8",
+  button_radius: "xl",
+  button_style: "solid",
+  christmas_mode: true,
+  snow_enabled: true,
+  whatsapp_number: "",
+  whatsapp_message: "Hola ALV SHOP, necesito ayuda.",
+  footer_description: "Tu tienda de confianza para recargas, streaming y productos digitales.",
+  maintenance_mode: false,
+};
+
+const DEFAULT_CURRENCY: CurrencyInfo = {
+  code: "USDT",
+  name: "Tether (USDT)",
+  symbol: "$",
+  rate_to_usd: 1,
+  decimals: 2,
+};
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({
+  children,
+  initialBranding,
+  initialCurrencies,
+  initialPaymentMethods,
+  initialSocialLinks,
+  initialProfile,
+  initialBalanceUsd,
+  initialUnreadCount,
+}: {
+  children: React.ReactNode;
+  initialBranding?: Partial<BrandingState> | null;
+  initialCurrencies?: CurrencyInfo[];
+  initialPaymentMethods?: PaymentMethodInfo[];
+  initialSocialLinks?: SocialLinkInfo[];
+  initialProfile?: ProfileState | null;
+  initialBalanceUsd?: string;
+  initialUnreadCount?: number;
+}) {
+  const [branding, setBranding] = useState<BrandingState>({
+    ...DEFAULT_BRANDING,
+    ...(initialBranding || {}),
+  });
+  const [currencies, setCurrencies] = useState<CurrencyInfo[]>(
+    initialCurrencies?.length ? initialCurrencies : [DEFAULT_CURRENCY]
+  );
+  const [currencyCode, setCurrencyCodeState] = useState<string>("USDT");
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodInfo[]>(
+    initialPaymentMethods || []
+  );
+  const [socialLinks, setSocialLinks] = useState<SocialLinkInfo[]>(initialSocialLinks || []);
+  const [profile, setProfile] = useState<ProfileState | null>(initialProfile || null);
+  const [walletBalanceUsd, setWalletBalanceUsd] = useState<string>(initialBalanceUsd || "0.0000");
+  const [unreadNotifications, setUnreadNotifications] = useState<number>(initialUnreadCount || 0);
+  const [topupModalOpen, setTopupModalOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("alv_v2_currency");
+      if (saved) setCurrencyCodeState(saved);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setCurrencyCode = useCallback((code: string) => {
+    setCurrencyCodeState(code);
+    try {
+      window.localStorage.setItem("alv_v2_currency", code);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const activeCurrency = useMemo(() => {
+    return currencies.find((c) => c.code === currencyCode) || currencies[0] || DEFAULT_CURRENCY;
+  }, [currencies, currencyCode]);
+
+  const effectiveRank: CustomerRank = useMemo(() => {
+    if (!profile) return "cliente_g4";
+    if (!profile.rank_expires_at) return profile.rank;
+    return new Date(profile.rank_expires_at).getTime() > Date.now()
+      ? profile.rank
+      : profile.base_rank;
+  }, [profile]);
+
+  const refreshUserState = useCallback(async () => {
+    try {
+      const res = await fetch("/api/me", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setProfile(data.profile ?? null);
+      setWalletBalanceUsd(data.balanceUsd ?? "0.0000");
+      setUnreadNotifications(data.unreadNotifications ?? 0);
+    } catch {
+      // ignore transient network error
+    }
+  }, []);
+
+  const refreshGlobalConfig = useCallback(async () => {
+    try {
+      const res = await fetch("/api/bootstrap", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.branding) setBranding((prev) => ({ ...prev, ...data.branding }));
+      if (data.currencies?.length) setCurrencies(data.currencies);
+      if (data.paymentMethods) setPaymentMethods(data.paymentMethods);
+      if (data.socialLinks) setSocialLinks(data.socialLinks);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Suscripción a canales privados Realtime con UUID v4 (Sección 6.3)
+  useEffect(() => {
+    if (!profile || profile.is_guest) return;
+    const supabase = getSupabaseBrowserClient();
+
+    const walletCh = supabase
+      .channel(`wallet:user:${profile.id}`, { config: { private: true } })
+      .on("broadcast", { event: "wallet_changed" }, () => {
+        void refreshUserState();
+      })
+      .on("broadcast", { event: "topup_changed" }, () => {
+        void refreshUserState();
+      })
+      .subscribe();
+
+    const notifCh = supabase
+      .channel(`notifications:user:${profile.id}`, { config: { private: true } })
+      .on("broadcast", { event: "notification" }, () => {
+        void refreshUserState();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(walletCh);
+      void supabase.removeChannel(notifCh);
+    };
+  }, [profile, refreshUserState]);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      void refreshUserState();
+    });
+    return () => subscription.unsubscribe();
+  }, [refreshUserState]);
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      branding,
+      currencies,
+      activeCurrency,
+      setCurrencyCode,
+      paymentMethods,
+      socialLinks,
+      profile,
+      effectiveRank,
+      walletBalanceUsd,
+      unreadNotifications,
+      topupModalOpen,
+      openTopupModal: () => setTopupModalOpen(true),
+      closeTopupModal: () => setTopupModalOpen(false),
+      refreshUserState,
+      refreshGlobalConfig,
+    }),
+    [
+      branding,
+      currencies,
+      activeCurrency,
+      setCurrencyCode,
+      paymentMethods,
+      socialLinks,
+      profile,
+      effectiveRank,
+      walletBalanceUsd,
+      unreadNotifications,
+      topupModalOpen,
+      refreshUserState,
+      refreshGlobalConfig,
+    ]
+  );
+
+  return (
+    <AppContext.Provider value={value}>
+      <div
+        style={
+          {
+            "--alv-primary": branding.primary_color || "#0066FF",
+            "--alv-accent": branding.accent_color || "#38BDF8",
+          } as React.CSSProperties
+        }
+        className="min-h-screen flex flex-col bg-[#090B10] text-slate-100"
+      >
+        {children}
+      </div>
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp debe usarse dentro de AppProvider");
+  return ctx;
+}

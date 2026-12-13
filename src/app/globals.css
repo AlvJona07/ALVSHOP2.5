@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+:root {
+  --alv-bg-deep: #090b10;
+  --alv-bg-base: #0d1117;
+  --alv-surface: #111827;
+  --alv-surface-elevated: #161e31;
+  --alv-primary: #0066ff;
+  --alv-primary-dark: #1d4ed8;
+  --alv-accent: #38bdf8;
+  --alv-ice: #bae6fd;
+  --alv-border: rgba(56, 189, 248, 0.16);
+  --alv-border-strong: rgba(0, 102, 255, 0.45);
+  --alv-text: #f1f5f9;
+  --alv-text-muted: #94a3b8;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--alv-bg-deep);
+    color: var(--alv-text);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  * {
+    border-color: var(--alv-border);
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #090b10;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #0066ff;
+  }
+}
+
+.alv-card {
+  background: linear-gradient(180deg, rgba(22, 30, 49, 0.88) 0%, rgba(17, 24, 39, 0.94) 100%);
+  border: 1px solid var(--alv-border);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.75);
+}
+
+.alv-card-hover {
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.alv-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 24px -4px rgba(0, 102, 255, 0.35);
+}
+
+.alv-glow-btn {
+  background: linear-gradient(135deg, var(--alv-primary) 0%, var(--alv-primary-dark) 100%);
+  box-shadow: 0 0 20px -2px rgba(0, 102, 255, 0.5);
+  transition: all 0.2s ease;
+}
+
+.alv-glow-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  box-shadow: 0 0 26px 0 rgba(56, 189, 248, 0.65);
+}
+
+.alv-story-ring {
+  background: conic-gradient(from 0deg, #0066ff, #38bdf8, #e2e8f0, #0066ff);
+}
+
+.alv-story-ring-christmas {
+  background: conic-gradient(from 0deg, #0066ff, #38bdf8, #f8fafc, #fbbf24, #ef4444, #38bdf8, #0066ff);
+}
+
+.alv-frost-border {
+  border: 1px solid rgba(186, 230, 253, 0.35);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.12), 0 0 28px -8px rgba(56, 189, 248, 0.35);
+}

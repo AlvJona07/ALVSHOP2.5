@@ -1,0 +1,510 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  ArrowLeft,
+  CheckCircle2,
+  FlaskConical,
+  Image as ImageIcon,
+  Loader2,
+  Play,
+  RefreshCw,
+  XCircle,
+  Zap,
+} from "lucide-react";
+import { toast } from "sonner";
+
+interface BinanceBotStats {
+  configured: boolean;
+  proxyConfigured: boolean;
+  total_verified: number;
+  total_usdt: number;
+  last_24h_count: number;
+  last_24h_usdt: number;
+}
+
+export default function BinancePaySubpage() {
+  const [botStats, setBotStats] = useState<BinanceBotStats | null>(null);
+  const [testingBinance, setTestingBinance] = useState(false);
+  const [publicEnabled, setPublicEnabled] = useState(false);
+  const [togglingPublic, setTogglingPublic] = useState(false);
+
+  // Laboratorio de pruebas
+  const [labPurpose, setLabPurpose] = useState<"order" | "topup">("order");
+  const [labTxId, setLabTxId] = useState("");
+  const [labAmountsInput, setLabAmountsInput] = useState("0.79, 1.00, 5.00");
+  const [labRunning, setLabRunning] = useState(false);
+  const [labOcrLoading, setLabOcrLoading] = useState(false);
+  const [labRecentLoading, setLabRecentLoading] = useState(false);
+  const [labRecentTxs, setLabRecentTxs] = useState<
+    Array<{
+      orderId: string;
+      transactionId: string;
+      amount: string;
+      currency: string;
+      orderType: string;
+      transactionTime: number;
+      isIncoming: boolean;
+    }>
+  >([]);
+  const [labResult, setLabResult] = useState<{
+    found: boolean;
+    formatValid: boolean;
+    clientMessage?: string;
+    transaction?: {
+      orderId: string;
+      transactionId: string;
+      canonicalId: string;
+      amount: string;
+      currency: string;
+      orderType: string;
+      transactionTime: number;
+    };
+    rules?: {
+      isIncoming: boolean;
+      isUsdt: boolean;
+      notRedeemed: boolean;
+    };
+    results: Array<{ expectedUsdt: string; approved: boolean; reason: string }>;
+  } | null>(null);
+
+  const loadData = useCallback(async () => {
+    const [intRes, labRes] = await Promise.all([
+      fetch("/api/admin/integrations", { cache: "no-store" }),
+      fetch("/api/admin/binance-lab", { cache: "no-store" }),
+    ]);
+    if (intRes.ok) {
+      const d = await intRes.json();
+      setBotStats(d.binanceBot || null);
+    }
+    if (labRes.ok) {
+      const lab = await labRes.json();
+      setPublicEnabled(Boolean(lab.publicEnabled));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  async function testConnection() {
+    setTestingBinance(true);
+    try {
+      const res = await fetch("/api/binance/health");
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Fallo de conexión");
+      toast.success(`Conexión exitosa con Binance Core API (${d.transactionsFound} tx leídas).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error al conectar");
+    } finally {
+      setTestingBinance(false);
+    }
+  }
+
+  async function togglePublicSwitch(nextValue: boolean) {
+    setTogglingPublic(true);
+    try {
+      const res = await fetch("/api/admin/binance-lab", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ publicEnabled: nextValue }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "No se pudo cambiar el switch");
+      setPublicEnabled(nextValue);
+      toast.success(d.message || "Switch actualizado.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error");
+    } finally {
+      setTogglingPublic(false);
+    }
+  }
+
+  async function loadRecentTxs() {
+    setLabRecentLoading(true);
+    try {
+      const res = await fetch("/api/admin/binance-lab?recent=1", { cache: "no-store" });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Error al leer Binance");
+      setLabRecentTxs(d.recentTransactions || []);
+      toast.success(`${(d.recentTransactions || []).length} transacciones recientes cargadas.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error");
+    } finally {
+      setLabRecentLoading(false);
+    }
+  }
+
+  async function handleOcrTest(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLabOcrLoading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("purpose", labPurpose);
+      const res = await fetch("/api/binance/ocr", { method: "POST", body: fd });
+      const d = await res.json();
+      if (!res.ok) {
+        toast.error(d.error || "No se pudo leer la captura.");
+        return;
+      }
+      if (d.transactionId) {
+        setLabTxId(d.transactionId);
+        toast.success(`OCR detectó ID: ${d.transactionId}`);
+      }
+    } catch {
+      toast.error("Error al analizar la captura con OCR.");
+    } finally {
+      setLabOcrLoading(false);
+      e.target.value = "";
+    }
+  }
+
+  async function runSimulation(e: React.FormEvent) {
+    e.preventDefault();
+    const amounts = labAmountsInput
+      .split(/[,;\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!labTxId.trim() || amounts.length === 0) {
+      toast.error("Ingresa un Transaction ID y al menos un monto USDT.");
+      return;
+    }
+    setLabRunning(true);
+    setLabResult(null);
+    try {
+      const res = await fetch("/api/admin/binance-lab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transactionId: labTxId.trim(),
+          amounts,
+          purpose: labPurpose,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Error al simular");
+      setLabResult(d);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error");
+    } finally {
+      setLabRunning(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <Link
+            href="/admin/integraciones"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400 hover:text-sky-300"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Volver a 5.13 Integraciones
+          </Link>
+          <div className="flex items-center gap-2.5">
+            <div className="h-10 w-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center">
+              <Zap className="h-5 w-5 text-amber-400" />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-black text-white">
+                Bot Verificador Binance Pay + Motor OCR
+              </h1>
+              <p className="text-xs text-slate-400">
+                GET /sapi/v1/pay/transactions · Firma HMAC-SHA256 · Idempotencia UNIQUE + Redis Lock
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-extrabold cursor-pointer transition ${
+              publicEnabled
+                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                : "bg-rose-500/15 border-rose-500/40 text-rose-300"
+            }`}
+          >
+            <input
+              type="checkbox"
+              disabled={togglingPublic}
+              checked={publicEnabled}
+              onChange={(e) => void togglePublicSwitch(e.target.checked)}
+              className="accent-emerald-500"
+            />
+            <span>{publicEnabled ? "Bot Público: ACTIVO" : "Bot Público: PAUSADO"}</span>
+          </label>
+
+          <button
+            type="button"
+            disabled={testingBinance}
+            onClick={() => void testConnection()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2 text-xs font-black text-slate-950"
+          >
+            <Activity className="h-3.5 w-3.5" /> Probar Conexión
+          </button>
+        </div>
+      </div>
+
+      {/* Estadísticas */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="alv-card rounded-2xl p-4">
+          <p className="text-[11px] text-slate-400">Comprobantes Validados</p>
+          <p className="text-xl font-black text-white">{botStats?.total_verified || 0}</p>
+        </div>
+        <div className="alv-card rounded-2xl p-4">
+          <p className="text-[11px] text-slate-400">Volumen Total USDT</p>
+          <p className="text-xl font-black text-amber-300">
+            {Number(botStats?.total_usdt || 0).toFixed(2)} USDT
+          </p>
+        </div>
+        <div className="alv-card rounded-2xl p-4">
+          <p className="text-[11px] text-slate-400">Últimas 24h (Tx)</p>
+          <p className="text-xl font-black text-sky-300">{botStats?.last_24h_count || 0}</p>
+        </div>
+        <div className="alv-card rounded-2xl p-4">
+          <p className="text-[11px] text-slate-400">Proxy IP Estática</p>
+          <p className="text-xs font-bold text-emerald-300 mt-1">
+            {botStats?.proxyConfigured ? "Proxy Fijo Activo" : "Directo (local)"}
+          </p>
+        </div>
+      </div>
+
+      {/* Laboratorio de Pruebas */}
+      <section className="alv-card rounded-2xl p-6 border border-sky-500/30 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FlaskConical className="h-5 w-5 text-sky-400" />
+            <div>
+              <h2 className="text-sm font-black uppercase tracking-wider text-sky-300">
+                Laboratorio de Pruebas (Simulación Segura · Sin Acreditar)
+              </h2>
+              <p className="text-xs text-slate-400">
+                Prueba IDs reales de tu cuenta Binance Pay, capturas OCR y múltiples montos USDT sin afectar saldo ni pedidos.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={labRecentLoading}
+            onClick={() => void loadRecentTxs()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3.5 py-2 text-xs font-bold text-sky-300"
+          >
+            {labRecentLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            Cargar Últimas Tx de Binance
+          </button>
+        </div>
+
+        {labRecentTxs.length > 0 && (
+          <div className="rounded-xl bg-[#0D1117] border border-slate-800 p-3 space-y-2">
+            <p className="text-[11px] font-bold text-slate-300">
+              Transacciones recientes en tu cuenta Binance Pay:
+            </p>
+            <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+              {labRecentTxs.map((tx) => (
+                <div
+                  key={tx.orderId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#111827] border border-slate-800 px-3 py-2 text-[11px]"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-bold ${
+                        tx.isIncoming
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-rose-500/15 text-rose-300"
+                      }`}
+                    >
+                      {tx.isIncoming ? "ENTRANTE" : "SALIENTE"} {tx.amount} {tx.currency}
+                    </span>
+                    <code className="font-mono text-sky-300">{tx.orderId}</code>
+                    <span className="text-slate-500">({tx.transactionId})</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLabTxId(tx.orderId);
+                      const absAmt = Math.abs(Number(tx.amount || 0));
+                      if (absAmt > 0) {
+                        setLabAmountsInput(
+                          `${Math.max(0.5, Number((absAmt - 0.5).toFixed(2)))}, ${absAmt.toFixed(2)}, ${(absAmt + 1).toFixed(2)}`
+                        );
+                      }
+                    }}
+                    className="rounded-lg bg-sky-600 hover:bg-sky-500 px-2.5 py-1 text-[10px] font-bold text-white"
+                  >
+                    Usar ID
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={runSimulation} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-2">
+            <label className="text-[11px] font-bold text-slate-300">Flujo a probar</label>
+            <select
+              value={labPurpose}
+              onChange={(e) => setLabPurpose(e.target.value as "order" | "topup")}
+              className="mt-1 w-full rounded-xl bg-[#0D1117] border border-slate-700 px-2.5 py-2 text-xs text-white"
+            >
+              <option value="order">Pedido (Checkout)</option>
+              <option value="topup">Recarga Saldo</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-4">
+            <label className="text-[11px] font-bold text-slate-300">
+              Transaction ID / Order ID
+            </label>
+            <div className="mt-1 flex gap-1.5">
+              <input
+                type="text"
+                value={labTxId}
+                onChange={(e) => setLabTxId(e.target.value)}
+                placeholder="Ej: 470832461596123136 o P_..."
+                className="flex-1 min-w-0 rounded-xl bg-[#0D1117] border border-slate-700 px-3 py-2 text-xs font-mono text-white"
+              />
+              <label
+                className="inline-flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-2 text-xs text-amber-300 cursor-pointer shrink-0"
+                title="Probar lectura OCR con una captura"
+              >
+                {labOcrLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ImageIcon className="h-4 w-4" />
+                )}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                  onChange={handleOcrTest}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="md:col-span-4">
+            <label className="text-[11px] font-bold text-slate-300">
+              Monto(s) USDT a simular (separados por coma)
+            </label>
+            <input
+              type="text"
+              value={labAmountsInput}
+              onChange={(e) => setLabAmountsInput(e.target.value)}
+              placeholder="Ej: 0.79, 1.00, 5.00, 10.00"
+              className="mt-1 w-full rounded-xl bg-[#0D1117] border border-slate-700 px-3 py-2 text-xs font-mono text-white"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <button
+              type="submit"
+              disabled={labRunning}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl alv-glow-btn px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50"
+            >
+              {labRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+              Simular
+            </button>
+          </div>
+        </form>
+
+        {labResult && (
+          <div className="rounded-xl bg-[#0D1117] border border-slate-800 p-4 space-y-3 text-xs">
+            {!labResult.found ? (
+              <div className="flex items-start gap-2 text-amber-300">
+                <XCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Transacción no encontrada en Binance Pay</p>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Mensaje que vería el cliente: «{labResult.clientMessage}»
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                  <div className="space-y-0.5">
+                    <p className="font-bold text-white">
+                      Transacción localizada:{" "}
+                      <code className="text-sky-300">{labResult.transaction?.orderId}</code>{" "}
+                      <span className="text-slate-400">({labResult.transaction?.transactionId})</span>
+                    </p>
+                    <p className="text-[11px] text-slate-300">
+                      Monto real:{" "}
+                      <strong className="text-amber-300">
+                        {labResult.transaction?.amount} {labResult.transaction?.currency}
+                      </strong>{" "}
+                      · Tipo: <strong>{labResult.transaction?.orderType}</strong>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                    <span
+                      className={`rounded-full px-2 py-0.5 border ${
+                        labResult.rules?.isIncoming
+                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                          : "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                      }`}
+                    >
+                      {labResult.rules?.isIncoming ? "✓ Entrante" : "✗ Saliente"}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 border ${
+                        labResult.rules?.isUsdt
+                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                          : "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                      }`}
+                    >
+                      {labResult.rules?.isUsdt ? "✓ USDT" : "✗ No USDT"}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 border ${
+                        labResult.rules?.notRedeemed
+                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                          : "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                      }`}
+                    >
+                      {labResult.rules?.notRedeemed ? "✓ Sin usar en BD" : "✗ Ya usado (REDEEMED)"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {labResult.results.map((r, idx) => (
+                    <div
+                      key={`${r.expectedUsdt}-${idx}`}
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11px] ${
+                        r.approved
+                          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+                          : "bg-rose-500/10 border-rose-500/30 text-rose-200"
+                      }`}
+                    >
+                      <span className="font-mono font-bold">
+                        Monto esperado: {r.expectedUsdt} USDT
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        {r.approved ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <XCircle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+                        )}
+                        {r.reason}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
