@@ -53,6 +53,18 @@ const CreateTicketSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  try {
+    return await createTicket(req);
+  } catch (err) {
+    console.error("[support/tickets POST]", err);
+    return NextResponse.json(
+      { error: "No se pudo abrir el ticket en este momento. Intenta de nuevo." },
+      { status: 500 }
+    );
+  }
+}
+
+async function createTicket(req: NextRequest) {
   const ip = getClientIp(req);
   let body: z.infer<typeof CreateTicketSchema>;
   try {

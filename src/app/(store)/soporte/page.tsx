@@ -139,8 +139,12 @@ function SoporteContent() {
           turnstileToken,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "No se pudo abrir el ticket");
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        ticket_id: string;
+        ticket_number: number;
+      };
+      if (!res.ok) throw new Error(data.error || "No se pudo abrir el ticket. Intenta de nuevo.");
 
       await refreshUserState();
       await loadTickets();

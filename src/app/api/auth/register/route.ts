@@ -66,20 +66,22 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const { data, error } = await supabase.auth.signUp({
+  // Se crea la cuenta con el cliente admin y email_confirm=true: NO se envía correo de
+  // confirmación (evita rebotes/límites del SMTP gratuito de Supabase y suspensiones).
+  const { data, error } = await admin.auth.admin.createUser({
     email: body.email.trim().toLowerCase(),
     password: body.password,
-    options: {
-      data: {
-        full_name: sanitizePlainText(body.fullName, 120),
-        whatsapp_country_code: body.whatsappCountryCode,
-        whatsapp_number: body.whatsappNumber,
-        country: body.country ? body.country.toUpperCase() : null,
-        nickname: body.nickname || null,
-        age: body.age ?? null,
-      },
+    email_confirm: true,
+    user_metadata: {
+      full_name: sanitizePlainText(body.fullName, 120),
+      whatsapp_country_code: body.whatsappCountryCode,
+      whatsapp_number: body.whatsappNumber,
+      country: body.country ? body.country.toUpperCase() : null,
+      nickname: body.nickname || null,
+      age: body.age ?? null,
     },
   });
+  if (error) console.error("[register] createUser:", error.message);
 
   if (error || !data.user) {
     return NextResponse.json(
