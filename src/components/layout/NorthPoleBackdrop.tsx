@@ -177,15 +177,55 @@ export function NorthPoleBackdrop() {
           </g>
         ))}
 
-        {/* Cabaña / Taller de Santa con ventanas cálidas en el horizonte */}
-        <g transform="translate(1155, 178)">
-          <rect x="0" y="16" width="54" height="34" rx="2" fill="#1E293B" stroke="#38BDF8" strokeOpacity="0.3" />
-          <polygon points="-8,18 27,-8 62,18" fill="#E0F2FE" opacity="0.82" />
-          <rect x="42" y="-4" width="8" height="16" fill="#475569" />
-          {/* Ventanas iluminadas cálidas */}
-          <rect x="9" y="24" width="11" height="11" rx="1.5" fill="#FBBF24" opacity="0.92" />
-          <rect x="33" y="24" width="11" height="11" rx="1.5" fill="#FBBF24" opacity="0.92" />
-          <rect x="22" y="34" width="9" height="16" rx="1" fill="#78350F" />
+        {/* Iglú Polar de bloques de hielo con entrada iluminada + Poste Polo Norte */}
+        <g transform="translate(1125, 172)">
+          {/* Poste Polo Norte */}
+          <rect x="-26" y="4" width="5" height="44" rx="2" fill="#E0F2FE" />
+          <path d="M-26 10 L-21 15 M-26 20 L-21 25 M-26 30 L-21 35 M-26 40 L-21 45" stroke="#EF4444" strokeWidth="2.5" />
+          <circle cx="-23.5" cy="3" r="4.5" fill="#FBBF24" />
+          <rect x="-44" y="12" width="38" height="10" rx="2" fill="#DC2626" stroke="#FEF08A" strokeWidth="0.8" transform="rotate(-7 -25 17)" />
+
+          {/* Cúpula del Iglú */}
+          <path
+            d="M4 48 C4 12 30 -2 54 -2 C78 -2 104 12 104 48 Z"
+            fill="#E0F2FE"
+            fillOpacity="0.88"
+            stroke="#BAE6FD"
+            strokeWidth="1.5"
+          />
+          {/* Sombra hielo lateral del iglú */}
+          <path
+            d="M54 -2 C78 -2 104 12 104 48 L72 48 C72 20 64 4 54 -2 Z"
+            fill="#7DD3FC"
+            fillOpacity="0.32"
+          />
+          {/* Líneas de bloques de hielo curvos */}
+          <path d="M12 34 Q 54 28 96 34" stroke="#38BDF8" strokeOpacity="0.45" strokeWidth="1.2" fill="none" />
+          <path d="M18 20 Q 54 14 90 20" stroke="#38BDF8" strokeOpacity="0.45" strokeWidth="1.2" fill="none" />
+          <path d="M30 8 Q 54 4 78 8" stroke="#38BDF8" strokeOpacity="0.45" strokeWidth="1.2" fill="none" />
+          <line x1="36" y1="20" x2="32" y2="33" stroke="#38BDF8" strokeOpacity="0.4" strokeWidth="1.1" />
+          <line x1="56" y1="16" x2="56" y2="30" stroke="#38BDF8" strokeOpacity="0.4" strokeWidth="1.1" />
+          <line x1="76" y1="19" x2="80" y2="33" stroke="#38BDF8" strokeOpacity="0.4" strokeWidth="1.1" />
+          <line x1="46" y1="6" x2="44" y2="17" stroke="#38BDF8" strokeOpacity="0.4" strokeWidth="1.1" />
+          <line x1="66" y1="6" x2="68" y2="17" stroke="#38BDF8" strokeOpacity="0.4" strokeWidth="1.1" />
+
+          {/* Túnel de entrada del iglú con luz cálida interior */}
+          <path
+            d="M32 48 C32 30 42 23 54 23 C66 23 76 30 76 48 Z"
+            fill="#BAE6FD"
+            stroke="#E0F2FE"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M39 48 C39 34 45 29 54 29 C63 29 69 34 69 48 Z"
+            fill="#F59E0B"
+            fillOpacity="0.88"
+          />
+          <path
+            d="M44 48 C44 38 48 34 54 34 C60 34 64 38 64 48 Z"
+            fill="#FEF08A"
+            fillOpacity="0.92"
+          />
         </g>
 
         {/* Colina nevada frontal */}

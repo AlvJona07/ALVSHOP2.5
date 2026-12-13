@@ -122,10 +122,46 @@
   animation: alvTwinkleSoft 3.6s ease-in-out infinite;
 }
 
+/* Trineo de Santa cruzando cada ~10s de pausa (8s de vuelo + 10s de pausa = 18s ciclo) */
+@keyframes alvSantaFly {
+  0% {
+    transform: translate3d(-340px, 6px, 0);
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  15% {
+    transform: translate3d(28vw, -10px, 0);
+    opacity: 1;
+  }
+  30% {
+    transform: translate3d(72vw, 4px, 0);
+    opacity: 1;
+  }
+  42% {
+    opacity: 1;
+  }
+  45% {
+    transform: translate3d(calc(100vw + 340px), -8px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 340px), -8px, 0);
+    opacity: 0;
+  }
+}
+
+.alv-santa-fly {
+  animation: alvSantaFly 18s linear infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .alv-sway,
   .alv-sway-delay,
-  .alv-twinkle {
+  .alv-twinkle,
+  .alv-santa-fly {
     animation: none !important;
   }
 }
