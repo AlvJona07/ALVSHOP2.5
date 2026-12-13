@@ -45,7 +45,7 @@ const ADMIN_NAV: {
   { href: "/admin/catalogo", label: "5.5 Catálogo Multinivel", permission: "catalog", icon: FolderTree },
   { href: "/admin/stock", label: "5.6 Stock Streaming", permission: "stock", icon: Tv },
   { href: "/admin/monedas", label: "5.7 Monedas y Pagos", permission: "finance", icon: Coins },
-  { href: "/admin/branding", label: "5.8 Branding y Navidad", permission: "branding", icon: Palette },
+  { href: "/admin/branding", label: "5.8 Branding y Logo", permission: "branding", icon: Palette },
   { href: "/admin/cupones", label: "5.9 Cupones y Rangos", permission: "coupons", icon: Ticket },
   { href: "/admin/soporte", label: "5.10 Soporte WhatsApp", permission: "support", icon: MessageSquare },
   { href: "/admin/feed", label: "5.11 Moderación Feed", permission: "feed", icon: ImageIcon },
@@ -216,9 +216,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       >
         <div className="h-16 px-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
+          {branding.logo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={branding.logo_url}
+              alt={branding.store_name}
+              className="h-8 w-8 rounded-xl object-contain bg-[#111827] border border-slate-800"
+            />
+          ) : (
             <div className="h-8 w-8 rounded-xl alv-glow-btn flex items-center justify-center text-xs font-black text-white">
               ALV
             </div>
+          )}
             <div>
               <p className="text-xs font-black text-white">{branding.store_name} Admin</p>
               <p className="text-[10px] text-amber-300 font-bold uppercase">
@@ -256,6 +265,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </Link>
             );
           })}
+
+          <div className="pt-2 mt-2 border-t border-slate-800/80">
+            <Link
+              href="/tienda"
+              onClick={() => setSidebarOpen(false)}
+              className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-extrabold text-sky-300 bg-sky-500/10 border border-sky-500/25 hover:bg-sky-500/20 hover:text-white transition"
+            >
+              <ArrowLeft className="h-4 w-4 shrink-0" />
+              <span className="truncate">Volver a la Tienda</span>
+            </Link>
+          </div>
         </nav>
 
         <div className="p-3 border-t border-slate-800 space-y-2">

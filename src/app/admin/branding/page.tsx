@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Image as ImageIcon, Loader2, Save, Snowflake } from "lucide-react";
+import { Image as ImageIcon, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useApp, type BrandingState } from "@/components/providers/AppProvider";
 import { ImageInput } from "@/components/ui/ImageInput";
@@ -42,7 +42,7 @@ export default function AdminBrandingPage() {
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "No se pudo guardar Branding");
       await refreshGlobalConfig();
-      toast.success("Identidad visual y Modo Navideño actualizados en toda la plataforma.");
+      toast.success("Identidad visual, logo y favicon actualizados en toda la plataforma.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error");
     } finally {
@@ -68,43 +68,68 @@ export default function AdminBrandingPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-black text-white">
-          5.8 Branding, Apariencia y Modo Navideño
+          5.8 Branding, Logo, Favicon y Apariencia
         </h1>
         <p className="text-xs text-slate-400">
-          Personalización en vivo de colores, Hero principal, interruptor Cyber-Christmas y atajo de fotos del catálogo
+          Personalización en vivo de logo, favicon, colores, Hero principal y textos opcionales de la tienda
         </p>
       </div>
 
       <form onSubmit={handleSaveBranding} className="alv-card rounded-2xl p-6 space-y-6">
-        {/* Control de Temática Navideña */}
-        <div className="rounded-2xl bg-[#0D1117] border border-sky-400/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Snowflake className="h-7 w-7 text-sky-300 shrink-0" />
-            <div>
-              <h2 className="text-sm font-black text-white">
-                Modo Navideño (Cyber-Christmas Edition)
-              </h2>
-              <p className="text-xs text-slate-400">
-                Activa o desactiva la nieve sutil en pantalla y los bordes/destellos azul hielo en toda la tienda
-              </p>
-            </div>
+        {/* Logo y Favicon de la Página */}
+        <div className="space-y-4 rounded-2xl bg-[#0D1117] border border-sky-500/25 p-4">
+          <div>
+            <h2 className="text-sm font-black text-white">
+              Logo y Favicon de la Plataforma
+            </h2>
+            <p className="text-xs text-slate-400">
+              Sube la foto o logo principal (aparece en la barra superior y panel) y el favicon (icono de la pestaña del navegador).
+            </p>
           </div>
-          <div className="flex items-center gap-5 shrink-0 text-xs font-bold">
-            <label className="flex items-center gap-2 cursor-pointer text-sky-200">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <ImageInput
+              label="Foto / Logo de la Página (PNG, JPG, SVG o URL)"
+              bucket="public"
+              folder="branding"
+              value={form.logo_url || ""}
+              onChange={(url) => setForm({ ...form, logo_url: url || null })}
+            />
+            <ImageInput
+              label="Favicon de la Pestaña (PNG, JPG, SVG o URL)"
+              bucket="public"
+              folder="branding"
+              value={form.favicon_url || ""}
+              onChange={(url) => setForm({ ...form, favicon_url: url || null })}
+            />
+          </div>
+        </div>
+
+        {/* Visibilidad opcional de textos del Hero */}
+        <div className="rounded-2xl bg-[#0D1117] border border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-black text-white">
+              Textos Opcionales del Hero (Home)
+            </h2>
+            <p className="text-xs text-slate-400">
+              Activa o desactiva al público la insignia superior («Edición Especial Cyber-Christmas...») y los 3 distintivos inferiores (Binance Pay, Streaming, Revendedores).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-5 shrink-0 text-xs font-bold">
+            <label className="flex items-center gap-2 cursor-pointer text-slate-200">
               <input
                 type="checkbox"
-                checked={form.christmas_mode}
-                onChange={(e) => setForm({ ...form, christmas_mode: e.target.checked })}
+                checked={Boolean(form.show_hero_badge)}
+                onChange={(e) => setForm({ ...form, show_hero_badge: e.target.checked })}
               />
-              <span>Modo Navideño</span>
+              <span>Mostrar insignia superior</span>
             </label>
-            <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+            <label className="flex items-center gap-2 cursor-pointer text-slate-200">
               <input
                 type="checkbox"
-                checked={form.snow_enabled}
-                onChange={(e) => setForm({ ...form, snow_enabled: e.target.checked })}
+                checked={Boolean(form.show_hero_highlights)}
+                onChange={(e) => setForm({ ...form, show_hero_highlights: e.target.checked })}
               />
-              <span>Efecto Nieve</span>
+              <span>Mostrar 3 distintivos inferiores</span>
             </label>
           </div>
         </div>

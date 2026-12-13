@@ -73,19 +73,21 @@ export default function HomePage() {
               branding.christmas_mode ? "alv-frost-border" : "border border-sky-500/20"
             )}
           >
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#0066FF]/15 border border-sky-400/40 px-3.5 py-1 text-xs font-bold text-sky-300">
-              {branding.christmas_mode ? (
-                <>
-                  <Snowflake className="h-3.5 w-3.5 text-sky-200" />
-                  <span>Edición Especial Cyber-Christmas · Entrega Instantánea 24/7</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-3.5 w-3.5 text-sky-400" />
-                  <span>Plataforma Oficial ALV SHOP v2.0 · Entrega Automática</span>
-                </>
-              )}
-            </div>
+            {branding.show_hero_badge && (
+              <div className="inline-flex items-center gap-2 rounded-full bg-[#0066FF]/15 border border-sky-400/40 px-3.5 py-1 text-xs font-bold text-sky-300">
+                {branding.christmas_mode ? (
+                  <>
+                    <Snowflake className="h-3.5 w-3.5 text-sky-200" />
+                    <span>Edición Especial Cyber-Christmas · Entrega Instantánea 24/7</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Plataforma Oficial ALV SHOP v2.0 · Entrega Automática</span>
+                  </>
+                )}
+              </div>
+            )}
 
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
               {branding.hero_title}
@@ -111,20 +113,22 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-slate-800/80 text-xs text-slate-300">
-              <div className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-amber-400 shrink-0" />
-                <span>Bot Binance Pay en &lt; 3 segundos</span>
+            {branding.show_hero_highlights && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-slate-800/80 text-xs text-slate-300">
+                <div className="flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-amber-400 shrink-0" />
+                  <span>Bot Binance Pay en &lt; 3 segundos</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Tv className="h-4 w-4 text-sky-400 shrink-0" />
+                  <span>Despacho automático de Streaming</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>Tarifas VIP para Revendedores</span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Tv className="h-4 w-4 text-sky-400 shrink-0" />
-                <span>Despacho automático de Streaming</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-                <span>Tarifas VIP para Revendedores</span>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       </section>

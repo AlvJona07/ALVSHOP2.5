@@ -15,9 +15,17 @@ export async function PATCH(req: NextRequest) {
   if (body.hero_media_url && !isSafeHttpUrl(body.hero_media_url)) {
     return NextResponse.json({ error: "URL de Hero no válida." }, { status: 400 });
   }
+  if (body.logo_url && !isSafeHttpUrl(body.logo_url)) {
+    return NextResponse.json({ error: "URL de Logo no válida." }, { status: 400 });
+  }
+  if (body.favicon_url && !isSafeHttpUrl(body.favicon_url)) {
+    return NextResponse.json({ error: "URL de Favicon no válida." }, { status: 400 });
+  }
 
   const patch = {
     store_name: sanitizePlainText(body.store_name || "ALV SHOP", 60),
+    logo_url: body.logo_url || null,
+    favicon_url: body.favicon_url || null,
     hero_title: sanitizePlainText(body.hero_title || "", 160),
     hero_subtitle: sanitizePlainText(body.hero_subtitle || "", 300),
     hero_cta_text: sanitizePlainText(body.hero_cta_text || "Ir a la tienda", 40),
@@ -29,14 +37,19 @@ export async function PATCH(req: NextRequest) {
     accent_color: /^#[0-9A-Fa-f]{6}$/.test(body.accent_color || "")
       ? body.accent_color
       : "#38BDF8",
-    christmas_mode: Boolean(body.christmas_mode),
-    snow_enabled: Boolean(body.snow_enabled),
+    christmas_mode: false,
+    snow_enabled: false,
+    show_hero_badge: Boolean(body.show_hero_badge),
+    show_hero_highlights: Boolean(body.show_hero_highlights),
     whatsapp_number: String(body.whatsapp_number || "").replace(/[^0-9+]/g, "").slice(0, 20),
     footer_description: sanitizePlainText(body.footer_description || "", 300),
     maintenance_mode: Boolean(body.maintenance_mode),
   };
 
-  const { error } = await supabase.from("branding_settings").update(patch).eq("id", 1);
+  const { error } = await supabase
+    .from("branding_settings")
+    .update(patch as never)
+    .eq("id", 1);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
   await cacheInvalidate("alv:bootstrap:v1");

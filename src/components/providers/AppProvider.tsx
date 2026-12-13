@@ -7,6 +7,7 @@ import type { CurrencyInfo, CustomerRank, UserRole } from "@/lib/constants";
 export interface BrandingState {
   store_name: string;
   logo_url: string | null;
+  favicon_url?: string | null;
   hero_media_type: "image" | "video";
   hero_media_url: string | null;
   hero_title: string;
@@ -19,6 +20,8 @@ export interface BrandingState {
   button_style: string;
   christmas_mode: boolean;
   snow_enabled: boolean;
+  show_hero_badge?: boolean;
+  show_hero_highlights?: boolean;
   whatsapp_number: string;
   whatsapp_message: string;
   footer_description: string;

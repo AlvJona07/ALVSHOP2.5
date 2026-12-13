@@ -4,7 +4,10 @@ import React from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { FloatingWhatsApp } from "@/components/layout/FloatingWhatsApp";
+import { NorthPoleBackdrop } from "@/components/layout/NorthPoleBackdrop";
 import { ChristmasSnow } from "@/components/layout/ChristmasSnow";
+import { CornerOrnaments } from "@/components/layout/CornerOrnaments";
+import { SantaSleighLayer } from "@/components/layout/SantaSleighLayer";
 import { WalletTopupModal } from "@/components/store/WalletTopupModal";
 import { useApp } from "@/components/providers/AppProvider";
 import { Wrench } from "lucide-react";
@@ -38,13 +41,23 @@ export function StoreShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <>
+    <div className="relative min-h-screen flex flex-col">
+      {/* Capa 1 (z-0): Fondo Polo Norte + bastones de caramelo */}
+      <NorthPoleBackdrop />
+      {/* Capa 2 (z-20): Puntos de nieve rápidos + copos ❄ con balanceo */}
       <ChristmasSnow />
+      {/* Capa 4 (z-25): Adornos navideños en esquinas debajo del Navbar (top-16) */}
+      <CornerOrnaments />
+      {/* Capa 3 (z-30): Trineo de Santa cruzando periódicamente */}
+      <SantaSleighLayer />
+
       <Navbar />
-      <main className="flex-1">{children}</main>
-      <Footer />
+      <main className="relative z-10 flex-1">{children}</main>
+      <div className="relative z-10">
+        <Footer />
+      </div>
       <FloatingWhatsApp />
       <WalletTopupModal />
-    </>
+    </div>
   );
 }

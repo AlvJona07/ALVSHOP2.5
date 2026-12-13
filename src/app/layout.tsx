@@ -17,12 +17,38 @@ const inter = Inter({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "ALV SHOP v2.0 · Recargas, Streaming y Gift Cards al Instante",
-  description:
-    "Plataforma oficial ALV SHOP para diamantes Free Fire, cuentas de Streaming automáticas y acreditación instantánea vía Binance Pay.",
-  manifest: "/manifest.json",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let storeName = "ALV SHOP";
+  let faviconUrl: string | null = null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase
+      .from("branding_settings")
+      .select("store_name, favicon_url")
+      .eq("id", 1)
+      .maybeSingle();
+    if (data?.store_name) storeName = data.store_name;
+    if (data?.favicon_url) faviconUrl = data.favicon_url;
+  } catch {
+    // fallback metadata
+  }
+
+  return {
+    title: `${storeName} · Recargas, Streaming y Gift Cards al Instante`,
+    description:
+      `Plataforma oficial ${storeName} para recargas, cuentas de Streaming automáticas y acreditación instantánea vía Binance Pay.`,
+    manifest: "/manifest.json",
+    ...(faviconUrl
+      ? {
+          icons: {
+            icon: faviconUrl,
+            shortcut: faviconUrl,
+            apple: faviconUrl,
+          },
+        }
+      : {}),
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#090B10",
