@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
   BarChart3,
+  BellRing,
   Coins,
   FolderTree,
   Globe,
@@ -52,6 +53,7 @@ const ADMIN_NAV: {
   { href: "/admin/redes", label: "5.12 Redes Oficiales", permission: "social", icon: Globe },
   { href: "/admin/integraciones", label: "5.13 Integraciones y Bot", permission: "integrations", icon: Plug },
   { href: "/admin/links-pago", label: "5.14 Pool Links de Pago", permission: "payment_links", icon: Link2 },
+  { href: "/admin/notificaciones", label: "5.15 Notificaciones Push", permission: "notifications", icon: BellRing },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

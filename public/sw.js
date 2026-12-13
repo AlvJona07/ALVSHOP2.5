@@ -12,6 +12,9 @@ self.addEventListener("push", (event) => {
     body: "Tienes una nueva notificación.",
     url: "/notificaciones",
     tag: "alv-notification",
+    icon: "/favicon.ico",
+    badge: "/favicon.ico",
+    image: undefined,
   };
 
   if (event.data) {
@@ -23,17 +26,22 @@ self.addEventListener("push", (event) => {
     }
   }
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: "/favicon.ico",
-      badge: "/favicon.ico",
-      tag: payload.tag || "alv-notification",
-      renotify: true,
-      vibrate: [180, 80, 180],
-      data: { url: payload.url || "/" },
-    })
-  );
+  const options = {
+    body: payload.body,
+    icon: payload.icon || "/favicon.ico",
+    badge: payload.badge || "/favicon.ico",
+    image: payload.image || undefined,
+    tag: payload.tag || "alv-notification",
+    renotify: true,
+    requireInteraction: false,
+    silent: false,
+    vibrate: [180, 70, 180],
+    timestamp: Date.now(),
+    data: { url: payload.url || "/" },
+    actions: [{ action: "open", title: "Abrir en ALV SHOP" }],
+  };
+
+  event.waitUntil(self.registration.showNotification(payload.title, options));
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -41,16 +49,25 @@ self.addEventListener("notificationclick", (event) => {
   const targetUrl = (event.notification.data && event.notification.data.url) || "/";
 
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
-      for (const client of windowClients) {
-        if ("focus" in client) {
-          client.navigate(targetUrl);
-          return client.focus();
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((windowClients) => {
+        const origin = self.location.origin;
+        const fullTarget = targetUrl.startsWith("http")
+          ? targetUrl
+          : `${origin}${targetUrl.startsWith("/") ? targetUrl : `/${targetUrl}`}`;
+
+        for (const client of windowClients) {
+          if (client.url.startsWith(origin) && "focus" in client) {
+            if ("navigate" in client) {
+              client.navigate(fullTarget);
+            }
+            return client.focus();
+          }
         }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-    })
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(fullTarget);
+        }
+      })
   );
 });

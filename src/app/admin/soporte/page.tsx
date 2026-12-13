@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   KeyRound,
@@ -36,9 +37,11 @@ interface ChatMsg {
   created_at: string;
 }
 
-export default function AdminSupportWhatsAppPage() {
+function AdminSupportWhatsAppContent() {
+  const searchParams = useSearchParams();
+  const initialTicketParam = searchParams.get("ticket") || "";
   const [tickets, setTickets] = useState<AdminTicketRow[]>([]);
-  const [activeId, setActiveId] = useState<string>("");
+  const [activeId, setActiveId] = useState<string>(initialTicketParam);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -92,7 +95,23 @@ export default function AdminSupportWhatsAppPage() {
         if (activeId) void loadMessages(activeId);
       })
       .subscribe();
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadTickets();
+        if (activeId) void loadMessages(activeId);
+      }
+    }, 3000);
+
+    const onFocus = () => {
+      void loadTickets();
+      if (activeId) void loadMessages(activeId);
+    };
+    window.addEventListener("focus", onFocus);
+
     return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
       void supabase.removeChannel(adminCh);
     };
   }, [activeId, loadTickets, loadMessages]);
@@ -107,10 +126,23 @@ export default function AdminSupportWhatsAppPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ body: draft.trim() }),
       });
-      if (res.ok) {
-        setDraft("");
+      const d = (await res.json().catch(() => ({}))) as { error?: string; message?: ChatMsg };
+      if (!res.ok) {
+        toast.error(d.error || "No se pudo enviar la respuesta");
+        return;
+      }
+      setDraft("");
+      if (d.message) {
+        setMessages((prev) =>
+          prev.some((m) => m.id === d.message!.id) ? prev : [...prev, d.message!]
+        );
+        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+      } else {
         await loadMessages(activeId);
       }
+      void loadTickets();
+    } catch {
+      toast.error("Error de conexión al enviar la respuesta.");
     } finally {
       setSending(false);
     }
@@ -394,5 +426,13 @@ export default function AdminSupportWhatsAppPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+export default function AdminSupportWhatsAppPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-xs text-slate-400">Cargando soporte...</div>}>
+      <AdminSupportWhatsAppContent />
+    </Suspense>
   );
 }

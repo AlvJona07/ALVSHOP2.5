@@ -97,7 +97,7 @@ function SoporteContent() {
     }
   }, [selectedTicketId, loadMessages]);
 
-  // Canal privado Realtime con UUID v4: support:ticket:<uuid>
+  // Canal privado Realtime con UUID v4 + sincronización automática cada 3s (respaldo 100% confiable)
   useEffect(() => {
     if (!selectedTicketId) return;
     const supabase = getSupabaseBrowserClient();
@@ -109,7 +109,22 @@ function SoporteContent() {
       })
       .subscribe();
 
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadMessages(selectedTicketId);
+        void loadTickets();
+      }
+    }, 3000);
+
+    const onFocus = () => {
+      void loadMessages(selectedTicketId);
+      void loadTickets();
+    };
+    window.addEventListener("focus", onFocus);
+
     return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
       void supabase.removeChannel(ch);
     };
   }, [selectedTicketId, loadMessages, loadTickets]);
@@ -168,10 +183,20 @@ function SoporteContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ body: draft.trim() }),
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: ChatMessage;
+      };
       if (!res.ok) throw new Error(data.error || "No se pudo enviar el mensaje");
       setDraft("");
-      await loadMessages(selectedTicketId);
+      if (data.message) {
+        setMessages((prev) =>
+          prev.some((m) => m.id === data.message!.id) ? prev : [...prev, data.message!]
+        );
+        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+      } else {
+        await loadMessages(selectedTicketId);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al enviar");
     } finally {

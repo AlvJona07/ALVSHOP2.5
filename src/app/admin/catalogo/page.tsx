@@ -134,6 +134,12 @@ export default function AdminCatalogPage() {
   const [externalMeta, setExternalMeta] = useState<Record<string, unknown>>({});
   const [isActive, setIsActive] = useState(true);
   const [isFeatured, setIsFeatured] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(true);
+  const [pushTrigger, setPushTrigger] = useState<"paid" | "completed" | "both">("completed");
+  const [pushTitle, setPushTitle] = useState("¡Tu compra de {producto} está lista!");
+  const [pushBody, setPushBody] = useState(
+    "Pedido {pedido}: {producto} fue procesado con éxito en ALV SHOP."
+  );
   const [costUsd, setCostUsd] = useState("0.00");
   const [prices, setPrices] = useState<Record<CustomerRank, string>>(() =>
     Object.fromEntries(CUSTOMER_RANKS.map((r) => [r.value, "1.00"])) as Record<
@@ -495,6 +501,18 @@ export default function AdminCatalogPage() {
     setExternalMeta(item.external_meta || {});
     setIsActive(item.is_active);
     setIsFeatured(item.is_featured);
+    const pushMeta = item as unknown as {
+      push_enabled?: boolean;
+      push_trigger?: "paid" | "completed" | "both";
+      push_title?: string | null;
+      push_body?: string | null;
+    };
+    setPushEnabled(pushMeta.push_enabled !== false);
+    setPushTrigger(pushMeta.push_trigger || "completed");
+    setPushTitle(pushMeta.push_title || "¡Tu compra de {producto} está lista!");
+    setPushBody(
+      pushMeta.push_body || "Pedido {pedido}: {producto} fue procesado con éxito en ALV SHOP."
+    );
     setCostUsd(item.cost_usd || "0.00");
     setPrices({
       ...(Object.fromEntries(CUSTOMER_RANKS.map((r) => [r.value, "0.00"])) as Record<
@@ -701,6 +719,10 @@ export default function AdminCatalogPage() {
           externalMeta: !hasChildren ? externalMeta : {},
           isActive,
           isFeatured,
+          pushEnabled,
+          pushTrigger,
+          pushTitle,
+          pushBody,
           costUsd,
           prices: hasChildren ? null : prices,
           customFields: hasChildren ? [] : customFields,
@@ -1646,6 +1668,64 @@ export default function AdminCatalogPage() {
                     </button>
                   </div>
                 ))}
+              </div>
+
+              {/* Notificación Push Vinculada al Producto / Subproducto */}
+              <div className="rounded-2xl bg-[#0D1117] border border-sky-500/25 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-black text-sky-300">
+                      Notificación Push vinculada a este ítem
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Se enviará al cliente (estilo WhatsApp) al comprar este producto/subproducto.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={pushEnabled}
+                        onChange={(e) => setPushEnabled(e.target.checked)}
+                        className="h-4 w-4 accent-[#0066FF]"
+                      />
+                      Activa
+                    </label>
+                    <select
+                      value={pushTrigger}
+                      onChange={(e) =>
+                        setPushTrigger(e.target.value as "paid" | "completed" | "both")
+                      }
+                      className="rounded-lg bg-[#111827] border border-slate-700 px-2 py-1 text-[11px] text-white"
+                    >
+                      <option value="completed">Al completar</option>
+                      <option value="paid">Al pagar</option>
+                      <option value="both">Ambos</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-400">Título Push</label>
+                    <input
+                      type="text"
+                      value={pushTitle}
+                      onChange={(e) => setPushTitle(e.target.value)}
+                      placeholder="¡Tu compra de {producto} está lista!"
+                      className="mt-1 w-full rounded-xl bg-[#111827] border border-slate-800 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-400">Mensaje Push</label>
+                    <input
+                      type="text"
+                      value={pushBody}
+                      onChange={(e) => setPushBody(e.target.value)}
+                      placeholder="Pedido {pedido}: {producto} fue procesado."
+                      className="mt-1 w-full rounded-xl bg-[#111827] border border-slate-800 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
               </div>
             </>
           )}

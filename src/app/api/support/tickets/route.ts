@@ -7,7 +7,13 @@ import { checkRateLimit } from "@/lib/redis/store";
 import { getClientIp, mapSafeBusinessError } from "@/lib/security/csrf";
 import { verifyTurnstileToken } from "@/lib/security/turnstile";
 import { sanitizePlainText } from "@/lib/security/sanitize";
-import { sendPushToAdmins } from "@/lib/push/webpush";
+import {
+  DEFAULT_EVENTS_CONFIG,
+  getNotificationSettings,
+  interpolatePushTemplate,
+  sendPushToAdmins,
+} from "@/lib/push/webpush";
+import { broadcastRealtimeEvent } from "@/lib/supabase/realtime-broadcast";
 
 export async function GET(req: NextRequest) {
   const isAdminQuery = req.nextUrl.searchParams.get("admin") === "1";
@@ -120,11 +126,32 @@ async function createTicket(req: NextRequest) {
   }
 
   const resObj = data as { ticket_id: string; ticket_number: number };
-  void sendPushToAdmins("support", {
-    title: `Nuevo Ticket #${resObj.ticket_number}`,
-    body: `Motivo: ${sanitizePlainText(body.reason, 60)}`,
-    url: "/admin/soporte",
-  });
+  const settings = await getNotificationSettings();
+  const tpl = settings.events_config.support_new_ticket || DEFAULT_EVENTS_CONFIG.support_new_ticket;
+  const cleanReason = sanitizePlainText(body.reason, 60);
+
+  await Promise.allSettled([
+    broadcastRealtimeEvent("admin:support", "message", {
+      ticket_id: resObj.ticket_id,
+      ticket_number: resObj.ticket_number,
+    }),
+    sendPushToAdmins(
+      "support",
+      {
+        title: interpolatePushTemplate(tpl.title, {
+          ticket: resObj.ticket_number,
+          motivo: cleanReason,
+        }),
+        body: interpolatePushTemplate(tpl.body, {
+          ticket: resObj.ticket_number,
+          motivo: cleanReason,
+        }),
+        url: `/admin/soporte?ticket=${resObj.ticket_id}`,
+        tag: `admin-support-ticket-${resObj.ticket_id}`,
+      },
+      "support_new_ticket"
+    ),
+  ]);
 
   return NextResponse.json(resObj);
 }

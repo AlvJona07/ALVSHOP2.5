@@ -4,7 +4,7 @@ import { requireAdminContext } from "@/lib/security/auth-guard";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { mapSafeBusinessError } from "@/lib/security/csrf";
 import { sanitizePlainText } from "@/lib/security/sanitize";
-import { sendPushToUser } from "@/lib/push/webpush";
+import { sendPushForOrderItem } from "@/lib/push/webpush";
 import { cacheInvalidate } from "@/lib/redis/store";
 
 export async function GET(req: NextRequest) {
@@ -66,17 +66,39 @@ export async function PATCH(req: NextRequest) {
   const resObj = data as { order_id: string; user_id: string; status: string };
   await cacheInvalidate("alv:catalog:base:v1");
 
-  // Matriz 3.2 Notificaciones Push al Cliente dueño del pedido
-  if (resObj.status === "processing") {
-    void sendPushToUser(resObj.user_id, {
-      title: "Pago Confirmado",
-      body: "Tu pago fue verificado y tu pedido pasó a fase Procesando.",
-      url: "/perfil?tab=billetera",
-    });
-  } else if (resObj.status === "completed") {
-    void sendPushToUser(resObj.user_id, {
-      title: "Pedido Completado",
-      body: "Tu compra fue entregada y marcada como Finalizada.",
+  // Matriz 3.2 Notificaciones Push al Cliente dueño del pedido (usa la notificación vinculada del producto/subproducto)
+  const adminClient = getSupabaseAdminClient();
+  const { data: orderMeta } = await adminClient
+    .from("orders")
+    .select("item_id, item_name, order_code, net_paid_amount" as never)
+    .eq("id", resObj.order_id)
+    .maybeSingle();
+
+  const meta = orderMeta as {
+    item_id?: string | null;
+    item_name?: string | null;
+    order_code?: string | null;
+    net_paid_amount?: number | null;
+  } | null;
+
+  if (
+    resObj.status === "processing" ||
+    resObj.status === "completed" ||
+    resObj.status === "rejected"
+  ) {
+    await sendPushForOrderItem({
+      userId: resObj.user_id,
+      itemId: meta?.item_id,
+      itemName: meta?.item_name,
+      orderId: resObj.order_id,
+      orderCode: meta?.order_code,
+      phase:
+        resObj.status === "completed"
+          ? "completed"
+          : resObj.status === "rejected"
+          ? "rejected"
+          : "paid",
+      amountUsd: meta?.net_paid_amount ?? null,
       url: "/perfil?tab=billetera",
     });
   }

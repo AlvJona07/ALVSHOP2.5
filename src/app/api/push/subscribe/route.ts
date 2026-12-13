@@ -11,9 +11,10 @@ const PushSubSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const { supabase, user, profile } = await getAuthenticatedContext();
-  if (!user || !profile || profile.is_guest) {
-    return NextResponse.json({ error: "Inicia sesión primero." }, { status: 401 });
+  const { supabase, user } = await getAuthenticatedContext();
+  // Permite tanto usuarios registrados como invitados con sesión anónima (ej. ticket de soporte)
+  if (!user) {
+    return NextResponse.json({ error: "Inicia sesión o abre un ticket primero." }, { status: 401 });
   }
 
   let body: z.infer<typeof PushSubSchema>;

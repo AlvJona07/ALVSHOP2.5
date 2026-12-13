@@ -72,6 +72,13 @@ async function saveCatalogNode(req: NextRequest, isUpdate: boolean) {
     return NextResponse.json({ error: "URL de imagen no permitida." }, { status: 400 });
   }
 
+  const isSellable =
+    !Boolean(body.hasChildren) && (body.level === "product" || body.level === "subproduct");
+  const defaultPushTitle = "¡Tu compra de {producto} está lista!";
+  const defaultPushBody = "Pedido {pedido}: {producto} fue procesado con éxito en ALV SHOP.";
+  const pushTrigger =
+    body.pushTrigger === "paid" || body.pushTrigger === "both" ? body.pushTrigger : "completed";
+
   const payload = {
     parent_id: body.parentId || null,
     level: body.level,
@@ -86,18 +93,26 @@ async function saveCatalogNode(req: NextRequest, isUpdate: boolean) {
     external_meta: !body.hasChildren && body.externalMeta && typeof body.externalMeta === "object" ? body.externalMeta : {},
     is_active: body.isActive !== false,
     is_featured: Boolean(body.isFeatured),
+    push_enabled: isSellable ? body.pushEnabled !== false : false,
+    push_trigger: pushTrigger,
+    push_title: isSellable
+      ? sanitizePlainText(String(body.pushTitle || defaultPushTitle), 140) || defaultPushTitle
+      : null,
+    push_body: isSellable
+      ? sanitizePlainText(String(body.pushBody || defaultPushBody), 320) || defaultPushBody
+      : null,
   };
 
   let itemId = body.id as string | undefined;
   if (isUpdate && itemId) {
-    const { error } = await supabase.from("catalog_items").update(payload).eq("id", itemId);
+    const { error } = await supabase.from("catalog_items").update(payload as never).eq("id", itemId);
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
   } else {
     const { data, error } = await supabase
       .from("catalog_items")
-      .insert(payload)
+      .insert(payload as never)
       .select("id")
       .single();
     if (error || !data) {

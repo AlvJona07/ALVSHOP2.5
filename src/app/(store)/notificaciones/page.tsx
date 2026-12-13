@@ -41,6 +41,7 @@ export default function NotificacionesPage() {
     "unsupported" | "default" | "granted" | "denied" | "muted"
   >("default");
   const [subscribing, setSubscribing] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   const checkPushStatus = useCallback(async () => {
@@ -75,7 +76,7 @@ export default function NotificacionesPage() {
   }, [checkPushStatus, loadInbox]);
 
   async function enablePushNotifications() {
-    if (!profile || profile.is_guest) {
+    if (!profile) {
       toast.error("Inicia sesión para vincular alertas Push a tu cuenta.");
       return;
     }
@@ -117,6 +118,20 @@ export default function NotificacionesPage() {
       toast.error(err instanceof Error ? err.message : "Error al activar notificaciones");
     } finally {
       setSubscribing(false);
+    }
+  }
+
+  async function sendTestPush() {
+    setTestingPush(true);
+    try {
+      const res = await fetch("/api/push/test", { method: "POST" });
+      const d = (await res.json().catch(() => ({}))) as { error?: string; sent?: number };
+      if (!res.ok) throw new Error(d.error || "No se pudo enviar la notificación de prueba");
+      toast.success("Notificación de prueba enviada. Revisa la bandeja de tu dispositivo.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error enviando prueba");
+    } finally {
+      setTestingPush(false);
     }
   }
 
@@ -210,14 +225,29 @@ export default function NotificacionesPage() {
               Activar Notificaciones en este Dispositivo
             </button>
           ) : (
-            <button
-              type="button"
-              disabled={subscribing}
-              onClick={muteDevice}
-              className="rounded-xl border border-slate-700 hover:bg-slate-800 px-5 py-2.5 text-xs font-bold text-slate-300 flex items-center gap-2"
-            >
-              <BellOff className="h-4 w-4" /> Silenciar este Dispositivo
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={testingPush}
+                onClick={sendTestPush}
+                className="rounded-xl alv-glow-btn px-5 py-2.5 text-xs font-extrabold text-white disabled:opacity-50 flex items-center gap-2"
+              >
+                {testingPush ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <BellRing className="h-4 w-4" />
+                )}
+                Probar Notificación (Estilo WhatsApp)
+              </button>
+              <button
+                type="button"
+                disabled={subscribing}
+                onClick={muteDevice}
+                className="rounded-xl border border-slate-700 hover:bg-slate-800 px-5 py-2.5 text-xs font-bold text-slate-300 flex items-center gap-2"
+              >
+                <BellOff className="h-4 w-4" /> Silenciar este Dispositivo
+              </button>
+            </>
           )}
         </div>
       </section>

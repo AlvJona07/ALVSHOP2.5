@@ -59,6 +59,7 @@ export const ADMIN_PERMISSIONS = [
   { key: "social", label: "5.12 Redes Sociales Oficiales" },
   { key: "integrations", label: "5.13 Integraciones y APIs" },
   { key: "payment_links", label: "5.14 Pool Links de Pago" },
+  { key: "notifications", label: "5.15 Notificaciones Push" },
 ] as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number]["key"];

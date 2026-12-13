@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getAuthenticatedContext } from "@/lib/security/auth-guard";
 import { mapSafeBusinessError } from "@/lib/security/csrf";
 import { sanitizePlainText } from "@/lib/security/sanitize";
-import { sendPushToAdmins, sendPushToUser } from "@/lib/push/webpush";
+import { sendPushForOrderItem, sendPushToAdmins } from "@/lib/push/webpush";
 import { cacheInvalidate } from "@/lib/redis/store";
 
 const CreateOrderSchema = z.object({
@@ -67,33 +67,40 @@ export async function POST(req: NextRequest) {
 
   await cacheInvalidate("alv:catalog:base:v1");
 
-  // Matriz 3.2 de Notificaciones Push
+  // Matriz 3.2 de Notificaciones Push (vinculada al producto/subproducto + garantizada con await)
   if (body.paymentKind === "wallet") {
-    void sendPushToUser(user.id, {
-      title:
-        result.status === "completed"
-          ? `¡Pedido ${orderLabel} Completado!`
-          : `Pago Confirmado · ${orderLabel}`,
-      body:
-        result.status === "completed"
-          ? "Tu compra fue entregada automáticamente. Revisa los detalles en tu Perfil."
-          : "Tu pago con billetera fue verificado y el pedido pasó a Procesando.",
-      url: "/perfil?tab=billetera",
-      tag: `order-${result.order_id}`,
-    });
-    void sendPushToAdmins("orders", {
-      title: `Nuevo Pedido Pagado · ${orderLabel}`,
-      body: `Orden ${orderLabel} por $${Number(result.net_paid_amount).toFixed(2)} USD`,
-      url: "/admin/pedidos",
-      tag: `admin-order-${result.order_id}`,
-    });
+    await Promise.allSettled([
+      sendPushForOrderItem({
+        userId: user.id,
+        itemId: body.itemId,
+        orderId: result.order_id,
+        orderCode: result.order_code,
+        phase: result.status === "completed" ? "completed" : "paid",
+        amountUsd: Number(result.net_paid_amount),
+        url: "/perfil?tab=billetera",
+      }),
+      sendPushToAdmins(
+        "orders",
+        {
+          title: `Nuevo Pedido Pagado · ${orderLabel}`,
+          body: `Orden ${orderLabel} por $${Number(result.net_paid_amount).toFixed(2)} USD`,
+          url: "/admin/pedidos",
+          tag: `admin-order-${result.order_id}`,
+        },
+        "order_created"
+      ),
+    ]);
   } else {
-    void sendPushToAdmins("orders", {
-      title: `Pedido Nuevo · ${orderLabel}`,
-      body: `Nueva orden ${orderLabel} pendiente por verificación de pago.`,
-      url: "/admin/pedidos",
-      tag: `admin-order-${result.order_id}`,
-    });
+    await sendPushToAdmins(
+      "orders",
+      {
+        title: `Pedido Nuevo · ${orderLabel}`,
+        body: `Nueva orden ${orderLabel} pendiente por verificación de pago.`,
+        url: "/admin/pedidos",
+        tag: `admin-order-${result.order_id}`,
+      },
+      "order_created"
+    );
   }
 
   return NextResponse.json(result);
