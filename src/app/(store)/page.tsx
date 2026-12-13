@@ -63,7 +63,7 @@ export default function HomePage() {
             className="absolute inset-0 h-full w-full object-cover opacity-30"
           />
         ) : (
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(0,102,255,0.28),_rgba(9,11,16,0.96)_70%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(0,102,255,0.16),_transparent_70%)]" />
         )}
 
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 py-16 sm:py-24">

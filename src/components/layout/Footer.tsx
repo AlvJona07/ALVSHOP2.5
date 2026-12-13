@@ -9,7 +9,7 @@ export function Footer() {
   const { branding, socialLinks, paymentMethods } = useApp();
 
   return (
-    <footer className="mt-auto border-t border-sky-500/15 bg-[#090B10]">
+    <footer className="mt-auto border-t border-sky-500/20 bg-[#090B10]/65 backdrop-blur-sm">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 space-y-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Columna 1: Marca */}
