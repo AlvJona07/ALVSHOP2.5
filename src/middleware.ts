@@ -29,12 +29,20 @@ async function isUserBlockedEdge(userId: string): Promise<boolean> {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const appOrigin = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin;
 
-  // 1. Protección CSRF + CORS estricto en todas las rutas API mutadoras
+  // 1. Protección CSRF + CORS estricto en todas las rutas API mutadoras.
+  // Las rutas /api/* ya autentican internamente con getAuthenticatedContext() / requireAdminContext(),
+  // evitando duplicar supabase.auth.getUser() (~600ms por cada petición API).
   if (pathname.startsWith("/api/")) {
     if (!verifyCsrfOrigin(request)) {
       return csrfForbiddenResponse();
     }
+    const apiRes = NextResponse.next({ request });
+    apiRes.headers.set("Access-Control-Allow-Origin", appOrigin);
+    apiRes.headers.set("Access-Control-Allow-Credentials", "true");
+    apiRes.headers.set("Vary", "Origin");
+    return apiRes;
   }
 
   let supabaseResponse = NextResponse.next({ request });
@@ -72,12 +80,6 @@ export async function middleware(request: NextRequest) {
 
   // 2. Kill-Switch en tiempo real (Upstash Redis REST — 100% Edge-nativo)
   if (user && (await isUserBlockedEdge(user.id))) {
-    if (pathname.startsWith("/api/")) {
-      return NextResponse.json(
-        { error: "Sesión revocada por administración." },
-        { status: 403 }
-      );
-    }
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("revoked", "1");
@@ -92,7 +94,6 @@ export async function middleware(request: NextRequest) {
   }
 
   // 4. Cabecera CORS cerrada al propio origen
-  const appOrigin = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin;
   supabaseResponse.headers.set("Access-Control-Allow-Origin", appOrigin);
   supabaseResponse.headers.set("Access-Control-Allow-Credentials", "true");
   supabaseResponse.headers.set("Vary", "Origin");

@@ -161,7 +161,7 @@ export function CheckoutModal({ item, onClose }: CheckoutModalProps) {
       } catch {
         setPlayerInfo({ loading: false });
       }
-    }, 600);
+    }, 350);
 
     return () => clearTimeout(timer);
   }, [validatorField, validatorValue, item?.external_provider, item?.external_product_id]);

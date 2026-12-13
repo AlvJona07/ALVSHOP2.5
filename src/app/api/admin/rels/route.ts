@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
       .eq("id", integration.id);
   }
 
-  await cacheInvalidate("alv:rels:stock:v1", "alv:rels:ff_gifts:v1");
+  await cacheInvalidate("alv:rels:stock:v1", "alv:rels:ff_gifts:v1", "alv:rels:apikey:v1");
   return NextResponse.json({ ok: true });
 }
 

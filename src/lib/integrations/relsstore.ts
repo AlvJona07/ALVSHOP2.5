@@ -46,6 +46,11 @@ export interface RelsProduct {
  * (cifrada AES-256-GCM) o desde .env.local, respetando si la integración está habilitada.
  */
 export async function getRelsApiKey(ignoreActiveFlag = false): Promise<string | null> {
+  if (!ignoreActiveFlag) {
+    const cachedKey = await cacheGet<string>("alv:rels:apikey:v1");
+    if (cachedKey) return cachedKey === "__NONE__" ? null : cachedKey;
+  }
+
   try {
     const admin = getSupabaseAdminClient();
     const { data: integration } = await admin
@@ -56,6 +61,7 @@ export async function getRelsApiKey(ignoreActiveFlag = false): Promise<string | 
       .maybeSingle();
 
     if (integration && !integration.is_active && !ignoreActiveFlag) {
+      await cacheSet("alv:rels:apikey:v1", "__NONE__", 120);
       return null;
     }
 
@@ -64,14 +70,21 @@ export async function getRelsApiKey(ignoreActiveFlag = false): Promise<string | 
         p_integration_id: integration.id,
       });
       const keyRow = creds?.find((c) => c.key_name === "api_key");
-      if (keyRow) return decryptSecret(keyRow.secret_cipher);
+      if (keyRow) {
+        const plain = decryptSecret(keyRow.secret_cipher);
+        if (!ignoreActiveFlag) await cacheSet("alv:rels:apikey:v1", plain, 120);
+        return plain;
+      }
     }
   } catch {
     // fallback to env
   }
 
-  const envKey = process.env.RELS_STORE_API_KEY?.trim();
-  return envKey || null;
+  const envKey = process.env.RELS_STORE_API_KEY?.trim() || null;
+  if (!ignoreActiveFlag) {
+    await cacheSet("alv:rels:apikey:v1", envKey || "__NONE__", 120);
+  }
+  return envKey;
 }
 
 async function relsFetch<T>(

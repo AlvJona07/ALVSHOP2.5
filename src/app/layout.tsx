@@ -10,6 +10,7 @@ import {
   type SocialLinkInfo,
 } from "@/components/providers/AppProvider";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCachedBootstrap } from "@/lib/cache/site-config";
 import type { CurrencyInfo } from "@/lib/constants";
 
 const inter = Inter({
@@ -21,22 +22,16 @@ export async function generateMetadata(): Promise<Metadata> {
   let storeName = "ALV SHOP";
   let faviconUrl: string | null = null;
   try {
-    const supabase = await createSupabaseServerClient();
-    const { data } = await supabase
-      .from("branding_settings")
-      .select("store_name, favicon_url")
-      .eq("id", 1)
-      .maybeSingle();
-    if (data?.store_name) storeName = data.store_name;
-    if (data?.favicon_url) faviconUrl = data.favicon_url;
+    const { branding } = await getCachedBootstrap();
+    if (branding?.store_name) storeName = branding.store_name;
+    if (branding?.favicon_url) faviconUrl = branding.favicon_url;
   } catch {
     // fallback metadata
   }
 
   return {
     title: `${storeName} · Recargas, Streaming y Gift Cards al Instante`,
-    description:
-      `Plataforma oficial ${storeName} para recargas, cuentas de Streaming automáticas y acreditación instantánea vía Binance Pay.`,
+    description: `Plataforma oficial ${storeName} para recargas, cuentas de Streaming automáticas y acreditación instantánea vía Binance Pay.`,
     manifest: "/manifest.json",
     ...(faviconUrl
       ? {
@@ -68,47 +63,17 @@ export default async function RootLayout({
   let initialUnreadCount = 0;
 
   try {
-    const supabase = await createSupabaseServerClient();
-
-    const [brandingRes, curRes, pmRes, socialRes, authRes] = await Promise.all([
-      supabase.from("branding_settings").select("*").eq("id", 1).maybeSingle(),
-      supabase
-        .from("currencies")
-        .select("code, name, symbol, rate_to_usd, decimals")
-        .eq("is_active", true)
-        .order("sort_order"),
-      supabase
-        .from("payment_methods")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order"),
-      supabase
-        .from("social_links")
-        .select("id, label, icon_url, url")
-        .eq("is_active", true)
-        .order("sort_order"),
-      supabase.auth.getUser(),
+    const [bootstrap, supabase] = await Promise.all([
+      getCachedBootstrap(),
+      Promise.resolve(createSupabaseServerClient()),
     ]);
 
-    if (brandingRes.data) {
-      initialBranding = {
-        ...brandingRes.data,
-        hero_media_type:
-          brandingRes.data.hero_media_type === "video" ? "video" : "image",
-      };
-    }
-    if (curRes.data) initialCurrencies = curRes.data;
-    if (pmRes.data) {
-      initialPaymentMethods = pmRes.data.map((m) => ({
-        ...m,
-        account_details:
-          m.account_details && typeof m.account_details === "object" && !Array.isArray(m.account_details)
-            ? (m.account_details as Record<string, string>)
-            : {},
-      }));
-    }
-    if (socialRes.data) initialSocialLinks = socialRes.data;
+    initialBranding = bootstrap.branding;
+    initialCurrencies = bootstrap.currencies;
+    initialPaymentMethods = bootstrap.paymentMethods;
+    initialSocialLinks = bootstrap.socialLinks;
 
+    const authRes = await supabase.auth.getUser();
     const user = authRes.data?.user;
     if (user) {
       const [profRes, walletRes, notifRes] = await Promise.all([

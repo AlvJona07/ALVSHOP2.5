@@ -246,7 +246,8 @@ export function AppProvider({
     const supabase = getSupabaseBrowserClient();
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION") return;
       void refreshUserState();
     });
     return () => subscription.unsubscribe();

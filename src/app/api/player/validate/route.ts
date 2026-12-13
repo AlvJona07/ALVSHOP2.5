@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getAuthenticatedContext } from "@/lib/security/auth-guard";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { cacheGet, cacheSet, checkRateLimit } from "@/lib/redis/store";
 import { getClientIp } from "@/lib/security/csrf";
@@ -31,10 +30,9 @@ interface CachedPlayerInfo {
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
-  const { user } = await getAuthenticatedContext();
 
-  // Nivel 2 Flexible: 60 req/min por sesión autenticada o IP (Sección 6.7.1)
-  const rl = await checkRateLimit("player_validator", user?.id || ip);
+  // Nivel 2 Flexible: 60 req/min por IP (evita consultar auth/profiles en cada tecleo de UID)
+  const rl = await checkRateLimit("player_validator", ip);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Límite de consultas por minuto alcanzado. Espera unos segundos." },
