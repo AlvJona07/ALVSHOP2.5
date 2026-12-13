@@ -52,8 +52,8 @@ export function StoreShell({ children }: { children: React.ReactNode }) {
       <SantaSleighLayer />
 
       <Navbar />
-      <main className="relative z-10 flex-1">{children}</main>
-      <div className="relative z-10">
+      <main className="relative z-[5] flex-1">{children}</main>
+      <div className="relative z-[5]">
         <Footer />
       </div>
       <FloatingWhatsApp />
