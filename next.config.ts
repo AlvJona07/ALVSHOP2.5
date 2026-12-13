@@ -20,7 +20,7 @@ const cspDirectives = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   allowedDevOrigins: ["192.168.0.7", "26.238.140.218"],
-  serverExternalPackages: ["sharp", "isomorphic-dompurify", "web-push", "tesseract.js"],
+  serverExternalPackages: ["sharp", "web-push", "tesseract.js"],
   images: {
     remotePatterns: [
       { protocol: "https", hostname: supabaseHost },
