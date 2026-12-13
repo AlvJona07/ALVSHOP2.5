@@ -6,6 +6,8 @@ import { processAndSanitizeImage } from "@/lib/media/pipeline";
 import { checkRateLimit } from "@/lib/redis/store";
 import { extractBinanceReceiptFields } from "@/lib/binance/ocr";
 
+export const maxDuration = 30;
+
 const UNREADABLE_MSG =
   "No pudimos leer los datos con claridad. Por favor, sube una captura más nítida o ingresa el Transaction ID a mano.";
 
