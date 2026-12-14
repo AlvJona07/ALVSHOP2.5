@@ -73,14 +73,23 @@ export async function GET(req: NextRequest) {
   const enriched = visibleItems.map((it) => {
     const meta = metaMap.get(it.id);
     const {
-      external_provider: _ep,
+      external_provider,
       external_product_id: _epid,
-      external_meta: _em,
+      external_meta,
       ...safeItem
     } = it as unknown as Record<string, unknown>;
-    void _ep;
     void _epid;
-    void _em;
+
+    const priceUsd = meta?.price_usd ?? 0;
+    const minQty = Number((it as unknown as { min_quantity?: number }).min_quantity || 1);
+    const maxQty = Number((it as unknown as { max_quantity?: number }).max_quantity || 1);
+    const extMetaObj = (external_meta || {}) as { porCantidad?: { minimo?: number; maximo?: number } };
+    const hasPorCantidad = external_provider === "rels_store" && Boolean(extMetaObj?.porCantidad);
+    const isHundredPackPrice =
+      hasPorCantidad && /^100\s/i.test(it.name) && Number(priceUsd) > 0.25;
+    const unitDivisor = isHundredPackPrice ? 100 : 1;
+    const defaultQty = isHundredPackPrice ? 100 : minQty;
+
     return {
       ...safeItem,
       id: it.id,
@@ -94,10 +103,12 @@ export async function GET(req: NextRequest) {
       stock_batch_id: it.stock_batch_id,
       is_featured: it.is_featured,
       sort_order: it.sort_order,
-      min_quantity: Number((it as unknown as { min_quantity?: number }).min_quantity || 1),
-      max_quantity: Number((it as unknown as { max_quantity?: number }).max_quantity || 1),
+      min_quantity: minQty,
+      max_quantity: maxQty,
+      unit_divisor: unitDivisor,
+      default_quantity: defaultQty,
       font_family: (it as unknown as { font_family?: string | null }).font_family || null,
-      price_usd: meta?.price_usd ?? 0,
+      price_usd: priceUsd,
       stock_available: meta?.stock_available ?? null,
       custom_fields: it.catalog_custom_fields || [],
     };

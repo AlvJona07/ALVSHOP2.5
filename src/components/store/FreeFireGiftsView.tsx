@@ -97,7 +97,10 @@ export function FreeFireGiftsView({
   function getQty(item: CatalogNode): number {
     const { min, max } = getBounds(item);
     const saved = quantities[item.id];
-    if (saved === undefined) return min;
+    if (saved === undefined) {
+      const def = Number(item.default_quantity || min);
+      return Math.min(max, Math.max(min, def));
+    }
     return Math.min(max, Math.max(min, saved));
   }
 
@@ -372,7 +375,8 @@ export function FreeFireGiftsView({
                 const img = item.image_url || fallbackImage;
                 const { min, max, isCounter } = getBounds(item);
                 const qty = getQty(item);
-                const unitPrice = new Decimal(String(item.price_usd || 0));
+                const unitDivisor = Math.max(1, Number(item.unit_divisor || 1));
+                const unitPrice = new Decimal(String(item.price_usd || 0)).div(unitDivisor);
                 const totalPrice = unitPrice.mul(qty).toDecimalPlaces(2, Decimal.ROUND_UP).toNumber();
                 const isSelected = selectedId === item.id;
 

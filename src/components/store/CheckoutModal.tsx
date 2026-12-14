@@ -50,6 +50,8 @@ export interface PurchasableItem {
   external_product_id?: string | null;
   min_quantity?: number;
   max_quantity?: number;
+  unit_divisor?: number;
+  default_quantity?: number;
   font_family?: string | null;
   custom_fields: CatalogCustomField[];
 }
@@ -113,11 +115,13 @@ export function CheckoutModal({
 
   const minQty = Math.max(1, Number(item?.min_quantity || 1));
   const maxQty = Math.max(minQty, Number(item?.max_quantity || minQty));
+  const unitDivisor = Math.max(1, Number(item?.unit_divisor || 1));
+  const defaultQty = Math.min(maxQty, Math.max(minQty, Number(item?.default_quantity || minQty)));
 
   useEffect(() => {
     const startQty = initialQuantity
       ? Math.min(maxQty, Math.max(minQty, initialQuantity))
-      : minQty;
+      : defaultQty;
     setQuantity(startQty);
 
     const prefilled: Record<string, string> = {};
@@ -218,7 +222,7 @@ export function CheckoutModal({
     if (!item) {
       return { subtotalUsd: "0.00", discountUsd: "0.00", netUsd: "0.00" };
     }
-    const unit = new Decimal(item.price_usd || 0);
+    const unit = new Decimal(item.price_usd || 0).div(unitDivisor);
     const sub = unit.mul(quantity).toDecimalPlaces(4);
     const disc = appliedCoupon
       ? sub.mul(appliedCoupon.discountPercent).div(100).toDecimalPlaces(2, Decimal.ROUND_DOWN)
@@ -229,7 +233,7 @@ export function CheckoutModal({
       discountUsd: disc.toFixed(2),
       netUsd: net.toFixed(2),
     };
-  }, [item, quantity, appliedCoupon]);
+  }, [item, quantity, appliedCoupon, unitDivisor]);
 
   const hasEnoughWallet = useMemo(() => {
     return new Decimal(walletBalanceUsd || 0).gte(new Decimal(amounts.netUsd || 0));
@@ -427,7 +431,9 @@ export function CheckoutModal({
             <div className="min-w-0">
               <p className="text-sm font-bold text-white truncate">{item.name}</p>
               <p className="text-xs text-sky-400 font-semibold">
-                {formatMoney(item.price_usd, activeCurrency)} c/u
+                {unitDivisor > 1
+                  ? `$${new Decimal(item.price_usd || 0).div(unitDivisor).toFixed(4)} ${activeCurrency.code} c/u`
+                  : `${formatMoney(item.price_usd, activeCurrency)} c/u`}
               </p>
               {item.stock_available !== null && (
                 <p className="text-[11px] text-emerald-400 mt-0.5">

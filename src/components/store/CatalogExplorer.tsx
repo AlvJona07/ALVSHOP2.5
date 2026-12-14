@@ -209,7 +209,7 @@ export function CatalogExplorer({
   const gameSubTabs = useMemo(() => {
     if (!selectedGame) return [];
     const direct = byParent.get(selectedGame.id) || [];
-    // Muestra como pestaña cualquier hijo que sea subcategoría o que agrupe múltiples ítems
+    // Muestra como pestaña cualquier subcategoría o grupo contenedor que tenga ítems o sea sección
     return direct.filter(
       (c) =>
         c.has_children &&
