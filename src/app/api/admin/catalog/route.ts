@@ -4,6 +4,7 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { cacheInvalidate } from "@/lib/redis/store";
 import { isSafeHttpUrl, sanitizePlainText } from "@/lib/security/sanitize";
 import { CUSTOMER_RANKS, type CustomerRank } from "@/lib/constants";
+import { ALLOWED_FONT_NAMES } from "@/lib/fonts";
 
 export async function GET() {
   try {
@@ -79,6 +80,16 @@ async function saveCatalogNode(req: NextRequest, isUpdate: boolean) {
   const pushTrigger =
     body.pushTrigger === "paid" || body.pushTrigger === "both" ? body.pushTrigger : "completed";
 
+  const minQty = Math.max(1, Math.min(10000, Math.floor(Number(body.minQuantity || 1)) || 1));
+  const maxQty = Math.max(
+    minQty,
+    Math.min(10000, Math.floor(Number(body.maxQuantity || minQty)) || minQty)
+  );
+  const cleanFont =
+    body.fontFamily && ALLOWED_FONT_NAMES.has(String(body.fontFamily).trim())
+      ? String(body.fontFamily).trim()
+      : null;
+
   const payload = {
     parent_id: body.parentId || null,
     level: body.level,
@@ -93,6 +104,9 @@ async function saveCatalogNode(req: NextRequest, isUpdate: boolean) {
     external_meta: !body.hasChildren && body.externalMeta && typeof body.externalMeta === "object" ? body.externalMeta : {},
     is_active: body.isActive !== false,
     is_featured: Boolean(body.isFeatured),
+    min_quantity: isSellable ? minQty : 1,
+    max_quantity: isSellable ? maxQty : 1,
+    font_family: cleanFont,
     push_enabled: isSellable ? body.pushEnabled !== false : false,
     push_trigger: pushTrigger,
     push_title: isSellable

@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { CurrencyInfo, CustomerRank, UserRole } from "@/lib/constants";
+import { buildGoogleFontsHref, getFontCss } from "@/lib/fonts";
 
 export interface BrandingState {
   store_name: string;
@@ -26,6 +27,10 @@ export interface BrandingState {
   whatsapp_message: string;
   footer_description: string;
   maintenance_mode: boolean;
+  font_headings?: string;
+  font_body?: string;
+  font_buttons?: string;
+  font_catalog?: string;
 }
 
 export interface ProfileState {
@@ -165,6 +170,51 @@ export function AppProvider({
       // ignore
     }
   }, []);
+
+  // Aplica tipografías dinámicas y colores desde 5.8 Branding
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    if (branding.primary_color) root.style.setProperty("--alv-primary", branding.primary_color);
+    if (branding.accent_color) root.style.setProperty("--alv-accent", branding.accent_color);
+
+    const fHeadings = branding.font_headings || "Inter";
+    const fBody = branding.font_body || "Inter";
+    const fButtons = branding.font_buttons || "Inter";
+    const fCatalog = branding.font_catalog || "Inter";
+
+    const cssH = getFontCss(fHeadings);
+    const cssB = getFontCss(fBody);
+    const cssBtn = getFontCss(fButtons);
+    const cssCat = getFontCss(fCatalog);
+
+    if (cssH) root.style.setProperty("--alv-font-headings", cssH);
+    if (cssB) root.style.setProperty("--alv-font-body", cssB);
+    if (cssBtn) root.style.setProperty("--alv-font-buttons", cssBtn);
+    if (cssCat) root.style.setProperty("--alv-font-catalog", cssCat);
+
+    const uniqueFonts = Array.from(new Set([fHeadings, fBody, fButtons, fCatalog])).filter(
+      (f) => f && f !== "Inter"
+    );
+    if (uniqueFonts.length > 0) {
+      let link = document.getElementById("alv-branding-fonts") as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement("link");
+        link.id = "alv-branding-fonts";
+        link.rel = "stylesheet";
+        document.head.appendChild(link);
+      }
+      const nextHref = buildGoogleFontsHref(uniqueFonts);
+      if (link.href !== nextHref) link.href = nextHref;
+    }
+  }, [
+    branding.primary_color,
+    branding.accent_color,
+    branding.font_headings,
+    branding.font_body,
+    branding.font_buttons,
+    branding.font_catalog,
+  ]);
 
   const setCurrencyCode = useCallback((code: string) => {
     setCurrencyCodeState(code);

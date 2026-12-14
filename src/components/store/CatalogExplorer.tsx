@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatMoney } from "@/lib/constants";
+import { buildGoogleFontsHref, getFontCss } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { CheckoutModal, type PurchasableItem } from "@/components/store/CheckoutModal";
 import { RelsLiveStockBanner } from "@/components/store/RelsLiveStockBanner";
@@ -113,6 +114,23 @@ export function CatalogExplorer({
   }, [initialCatSlug]);
 
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+
+  // Carga dinámica de tipografías personalizadas configuradas en ítems del catálogo
+  useEffect(() => {
+    const customFonts = Array.from(
+      new Set(nodes.map((n) => n.font_family).filter((f): f is string => Boolean(f && f !== "Inter")))
+    );
+    if (customFonts.length === 0) return;
+    let link = document.getElementById("alv-catalog-custom-fonts") as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement("link");
+      link.id = "alv-catalog-custom-fonts";
+      link.rel = "stylesheet";
+      document.head.appendChild(link);
+    }
+    const href = buildGoogleFontsHref(customFonts);
+    if (link.href !== href) link.href = href;
+  }, [nodes]);
   const byParent = useMemo(() => {
     const map = new Map<string | null, CatalogNode[]>();
     for (const n of nodes) {
@@ -371,12 +389,22 @@ export function CatalogExplorer({
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-xs sm:text-sm font-black text-white leading-snug line-clamp-2">
+                      <h3
+                        className="text-xs sm:text-sm font-black text-white leading-snug line-clamp-2"
+                        style={{
+                          fontFamily: getFontCss(pkg.font_family) || "var(--alv-font-catalog)",
+                        }}
+                      >
                         {pkg.name}
                       </h3>
                       <p className="text-[10px] sm:text-[11px] text-slate-400 line-clamp-1 mt-0.5">
                         {cleanPublicDescription(pkg.description, "Recarga directa por ID")}
                       </p>
+                      {(pkg.min_quantity || 1) > 1 && (
+                        <span className="inline-block mt-1 mr-1 rounded px-1.5 py-0.5 text-[9px] font-bold border bg-sky-500/15 border-sky-500/30 text-sky-300">
+                          Mín. {pkg.min_quantity} unid.
+                        </span>
+                      )}
                       {pkg.stock_available !== null && (
                         <span
                           className={cn(
@@ -557,7 +585,12 @@ export function CatalogExplorer({
                     </div>
                     <div className="p-3 sm:p-4 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm sm:text-base font-black text-white group-hover:text-sky-300 transition truncate">
+                        <h3
+                          className="text-sm sm:text-base font-black text-white group-hover:text-sky-300 transition truncate"
+                          style={{
+                            fontFamily: getFontCss(node.font_family) || "var(--alv-font-catalog)",
+                          }}
+                        >
                           {node.name}
                         </h3>
                         <span className="h-6 w-6 rounded-lg bg-[#161E31] border border-slate-700/80 flex items-center justify-center shrink-0 text-slate-300 group-hover:text-sky-300 group-hover:border-sky-500/40">
@@ -597,7 +630,12 @@ export function CatalogExplorer({
                     )}
                   </div>
                   <div className="p-3 sm:p-4 space-y-1">
-                    <h3 className="text-xs sm:text-sm font-black text-white line-clamp-1">
+                    <h3
+                      className="text-xs sm:text-sm font-black text-white line-clamp-1"
+                      style={{
+                        fontFamily: getFontCss(node.font_family) || "var(--alv-font-catalog)",
+                      }}
+                    >
                       {node.name}
                     </h3>
                     <p className="text-[11px] text-slate-400 line-clamp-1">

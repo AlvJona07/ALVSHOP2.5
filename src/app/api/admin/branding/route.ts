@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireAdminContext } from "@/lib/security/auth-guard";
 import { cacheInvalidate } from "@/lib/redis/store";
 import { isSafeHttpUrl, sanitizePlainText } from "@/lib/security/sanitize";
+import { normalizeFontName } from "@/lib/fonts";
 
 export async function PATCH(req: NextRequest) {
   let supabase;
@@ -44,6 +45,10 @@ export async function PATCH(req: NextRequest) {
     whatsapp_number: String(body.whatsapp_number || "").replace(/[^0-9+]/g, "").slice(0, 20),
     footer_description: sanitizePlainText(body.footer_description || "", 300),
     maintenance_mode: Boolean(body.maintenance_mode),
+    font_headings: normalizeFontName(body.font_headings, "Inter"),
+    font_body: normalizeFontName(body.font_body, "Inter"),
+    font_buttons: normalizeFontName(body.font_buttons, "Inter"),
+    font_catalog: normalizeFontName(body.font_catalog, "Inter"),
   };
 
   const { error } = await supabase

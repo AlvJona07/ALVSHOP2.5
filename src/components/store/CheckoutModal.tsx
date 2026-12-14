@@ -48,6 +48,9 @@ export interface PurchasableItem {
   stock_batch_id: string | null;
   external_provider?: string | null;
   external_product_id?: string | null;
+  min_quantity?: number;
+  max_quantity?: number;
+  font_family?: string | null;
   custom_fields: CatalogCustomField[];
 }
 
@@ -101,8 +104,11 @@ export function CheckoutModal({ item, onClose }: CheckoutModalProps) {
     netPaidUsd: string;
   } | null>(null);
 
+  const minQty = Math.max(1, Number(item?.min_quantity || 1));
+  const maxQty = Math.max(minQty, Number(item?.max_quantity || minQty));
+
   useEffect(() => {
-    setQuantity(1);
+    setQuantity(Math.max(1, Number(item?.min_quantity || 1)));
     setFieldValues({});
     setPlayerInfo({ loading: false });
     setCouponDraft("");
@@ -111,7 +117,7 @@ export function CheckoutModal({ item, onClose }: CheckoutModalProps) {
     setManualRef("");
     setReceiptPath("");
     setPendingBinanceOrder(null);
-  }, [item?.id]);
+  }, [item?.id, item?.min_quantity]);
 
   // Validador en vivo de ID de jugador (Debounce 600ms - Sección 6.7.1 Nivel 2)
   const validatorField = useMemo(
@@ -344,6 +350,8 @@ export function CheckoutModal({ item, onClose }: CheckoutModalProps) {
       subtitle={
         pendingBinanceOrder
           ? `Pedido ${pendingBinanceOrder.orderCode || "#" + pendingBinanceOrder.orderId.slice(0, 8)} · Validación Binance Pay`
+          : maxQty > 1 || minQty > 1
+          ? `Completa los datos para procesar tu pedido (mín. ${minQty}, máx. ${maxQty} unidades)`
           : "Completa los datos para procesar tu pedido (1 unidad por orden)"
       }
       maxWidthClass="max-w-xl"
@@ -398,9 +406,47 @@ export function CheckoutModal({ item, onClose }: CheckoutModalProps) {
                 </p>
               )}
             </div>
-            <div className="shrink-0 rounded-lg bg-[#111827] border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-300">
-              1 unidad
-            </div>
+            {maxQty > 1 || minQty > 1 ? (
+              <div className="shrink-0 flex flex-col items-end gap-1">
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#111827] border border-slate-700 p-1">
+                  <button
+                    type="button"
+                    disabled={quantity <= minQty}
+                    onClick={() => setQuantity((q) => Math.max(minQty, q - 1))}
+                    className="h-7 w-7 rounded-lg bg-[#0D1117] hover:bg-slate-800 text-sm font-black text-white disabled:opacity-40"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={minQty}
+                    max={maxQty}
+                    value={quantity}
+                    onChange={(e) => {
+                      const num = Math.floor(Number(e.target.value));
+                      if (!Number.isFinite(num)) return;
+                      setQuantity(Math.min(maxQty, Math.max(minQty, num)));
+                    }}
+                    className="w-14 bg-transparent text-center text-xs font-black text-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={quantity >= maxQty}
+                    onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
+                    className="h-7 w-7 rounded-lg bg-[#0D1117] hover:bg-slate-800 text-sm font-black text-white disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                </div>
+                <span className="text-[10px] text-slate-400">
+                  Mín: {minQty} · Máx: {maxQty}
+                </span>
+              </div>
+            ) : (
+              <div className="shrink-0 rounded-lg bg-[#111827] border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-300">
+                1 unidad
+              </div>
+            )}
           </div>
 
           {/* Campos personalizados dinámicos del ítem */}

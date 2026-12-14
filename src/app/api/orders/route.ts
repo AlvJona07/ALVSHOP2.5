@@ -9,7 +9,7 @@ import { cacheInvalidate } from "@/lib/redis/store";
 
 const CreateOrderSchema = z.object({
   itemId: z.string().uuid(),
-  quantity: z.number().int().min(1).max(1),
+  quantity: z.number().int().min(1).max(10000),
   currency: z.string().regex(/^[A-Z]{3,5}$/),
   paymentKind: z.enum(["wallet", "binance_pay", "manual"]),
   paymentMethodId: z.string().uuid().nullable().optional(),

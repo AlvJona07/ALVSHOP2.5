@@ -5,6 +5,7 @@ import { Image as ImageIcon, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useApp, type BrandingState } from "@/components/providers/AppProvider";
 import { ImageInput } from "@/components/ui/ImageInput";
+import { FontPicker } from "@/components/ui/FontPicker";
 
 interface QuickCatalogPhoto {
   id: string;
@@ -131,6 +132,44 @@ export default function AdminBrandingPage() {
               />
               <span>Mostrar 3 distintivos inferiores</span>
             </label>
+          </div>
+        </div>
+
+        {/* Tipografías de la Tienda (Con Vista Previa Interactiva) */}
+        <div className="space-y-4 rounded-2xl bg-[#0D1117] border border-sky-500/25 p-4">
+          <div>
+            <h2 className="text-sm font-black text-white">
+              Tipografías de la Plataforma (Títulos, Textos, Botones y Catálogo)
+            </h2>
+            <p className="text-xs text-slate-400">
+              Haz clic en cada selector para ver ejemplos reales de cómo se verá cada fuente antes de aplicarla.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FontPicker
+              label="Tipografía de Títulos y Hero"
+              value={form.font_headings || "Inter"}
+              onChange={(font) => setForm({ ...form, font_headings: font })}
+              previewText={`${form.store_name || "ALV SHOP"} · Recargas Instantáneas`}
+            />
+            <FontPicker
+              label="Tipografía de Textos Generales"
+              value={form.font_body || "Inter"}
+              onChange={(font) => setForm({ ...form, font_body: font })}
+              previewText="Entrega digital inmediata y pagos verificados 24/7."
+            />
+            <FontPicker
+              label="Tipografía de Botones"
+              value={form.font_buttons || "Inter"}
+              onChange={(font) => setForm({ ...form, font_buttons: font })}
+              previewText="Comprar Ahora · Recargar Saldo · Ir a la Tienda"
+            />
+            <FontPicker
+              label="Tipografía de Letras del Catálogo"
+              value={form.font_catalog || "Inter"}
+              onChange={(font) => setForm({ ...form, font_catalog: font })}
+              previewText="Free Fire · 310 + 31 Diamantes · Desde $1.00 USDT"
+            />
           </div>
         </div>
 

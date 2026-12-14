@@ -28,6 +28,7 @@ import {
 } from "@/lib/integrations/requirements";
 import { Modal } from "@/components/ui/Modal";
 import { ImageInput } from "@/components/ui/ImageInput";
+import { FontPicker } from "@/components/ui/FontPicker";
 
 interface StockBatchSummary {
   id: string;
@@ -134,6 +135,10 @@ export default function AdminCatalogPage() {
   const [externalMeta, setExternalMeta] = useState<Record<string, unknown>>({});
   const [isActive, setIsActive] = useState(true);
   const [isFeatured, setIsFeatured] = useState(false);
+  const [minQuantity, setMinQuantity] = useState("1");
+  const [maxQuantity, setMaxQuantity] = useState("1");
+  const [customFontEnabled, setCustomFontEnabled] = useState(false);
+  const [fontFamily, setFontFamily] = useState("");
   const [pushEnabled, setPushEnabled] = useState(true);
   const [pushTrigger, setPushTrigger] = useState<"paid" | "completed" | "both">("completed");
   const [pushTitle, setPushTitle] = useState("¡Tu compra de {producto} está lista!");
@@ -399,6 +404,10 @@ export default function AdminCatalogPage() {
     setExternalMeta({});
     setIsActive(true);
     setIsFeatured(false);
+    setMinQuantity("1");
+    setMaxQuantity("1");
+    setCustomFontEnabled(false);
+    setFontFamily("");
     setCostUsd("0.00");
     setPrices(
       Object.fromEntries(CUSTOMER_RANKS.map((r) => [r.value, "1.00"])) as Record<
@@ -505,6 +514,17 @@ export default function AdminCatalogPage() {
     setExternalMeta(item.external_meta || {});
     setIsActive(item.is_active);
     setIsFeatured(item.is_featured);
+    const extraMeta = item as unknown as {
+      min_quantity?: number;
+      max_quantity?: number;
+      font_family?: string | null;
+    };
+    const loadedMin = Math.max(1, Number(extraMeta.min_quantity || 1));
+    const loadedMax = Math.max(loadedMin, Number(extraMeta.max_quantity || loadedMin));
+    setMinQuantity(String(loadedMin));
+    setMaxQuantity(String(loadedMax));
+    setCustomFontEnabled(Boolean(extraMeta.font_family));
+    setFontFamily(extraMeta.font_family || "");
     const pushMeta = item as unknown as {
       push_enabled?: boolean;
       push_trigger?: "paid" | "completed" | "both";
@@ -723,6 +743,9 @@ export default function AdminCatalogPage() {
           externalMeta: !hasChildren ? externalMeta : {},
           isActive,
           isFeatured,
+          minQuantity: Math.max(1, Number(minQuantity) || 1),
+          maxQuantity: Math.max(Math.max(1, Number(minQuantity) || 1), Number(maxQuantity) || 1),
+          fontFamily: customFontEnabled && fontFamily ? fontFamily : null,
           pushEnabled,
           pushTrigger,
           pushTitle,
@@ -1675,6 +1698,52 @@ export default function AdminCatalogPage() {
               </div>
 
               {/* Notificación Push Vinculada al Producto / Subproducto */}
+              <div className="rounded-2xl bg-[#0D1117] border border-emerald-500/25 p-4 space-y-3">
+                <div>
+                  <p className="text-xs font-black text-emerald-300">
+                    Cantidad entregable por pedido (Mínimo / Máximo)
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Déjalo en 1 y 1 para recargas individuales. Para fragmentos, cajas u otros ítems por volumen, define el mínimo (ej. 10) y máximo permitido.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-300">
+                      Mínimo por pedido
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={minQuantity}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setMinQuantity(v);
+                        if (Number(v) > Number(maxQuantity || 1)) {
+                          setMaxQuantity(v);
+                        }
+                      }}
+                      className="mt-1 w-full rounded-xl bg-[#111827] border border-slate-800 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-300">
+                      Máximo por pedido
+                    </label>
+                    <input
+                      type="number"
+                      min={Math.max(1, Number(minQuantity) || 1)}
+                      max={10000}
+                      value={maxQuantity}
+                      onChange={(e) => setMaxQuantity(e.target.value)}
+                      className="mt-1 w-full rounded-xl bg-[#111827] border border-slate-800 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Notificación Push Vinculada al Producto / Subproducto */}
               <div className="rounded-2xl bg-[#0D1117] border border-sky-500/25 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -1733,6 +1802,31 @@ export default function AdminCatalogPage() {
               </div>
             </>
           )}
+
+          {/* Casilla para personalizar tipografía del elemento del catálogo */}
+          <div className="rounded-2xl bg-[#0D1117] border border-slate-800 p-4 space-y-3">
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={customFontEnabled}
+                onChange={(e) => {
+                  setCustomFontEnabled(e.target.checked);
+                  if (e.target.checked && !fontFamily) setFontFamily("Poppins");
+                }}
+                className="h-4 w-4 accent-[#0066FF]"
+              />
+              <span>Personalizar tipografía de este elemento en el catálogo</span>
+            </label>
+            {customFontEnabled && (
+              <FontPicker
+                label="Tipografía del elemento (clic para ver ejemplos)"
+                value={fontFamily}
+                onChange={setFontFamily}
+                previewText={name.trim() || "Free Fire · 100 + 10 Diamantes"}
+                allowInherit
+              />
+            )}
+          </div>
 
           <button
             type="submit"
