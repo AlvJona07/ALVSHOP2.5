@@ -2,6 +2,7 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { acquireDistributedLock, releaseDistributedLock } from "@/lib/redis/store";
 import { encryptSecret } from "@/lib/security/crypto";
 import { sendPushForOrderItem, sendPushToAdmins } from "@/lib/push/webpush";
+import { logBotEvent, translateBotError } from "@/lib/bot/live-logs";
 import { buyRaCatalogItem } from "@/lib/integrations/recargasamerica";
 import { createRelsGiftOrder } from "@/lib/integrations/relsstore";
 import {
@@ -171,6 +172,15 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
             p_provider_order_ref: res.order_id,
           } as never);
         }
+        await logBotEvent({
+          source: "pin_bot",
+          level: "info",
+          orderId: order.id,
+          orderCode: orderLabel,
+          playerId: playerId || "N/A",
+          title: `PIN recibido y guardado en bóveda (${pins.length})`,
+          message: `El pedido ${orderLabel} generó ${pins.length} PIN(es) cifrado(s) para el ID ${playerId || "N/A"}. Quedó en estado Pendiente listo para el bot de redeempins.com.`,
+        });
         await admin
           .from("orders")
           .update({
@@ -215,6 +225,18 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
           url: "/perfil?tab=billetera",
         });
       }
+
+      await logBotEvent({
+        source: "supplier_dispatch",
+        level: isDone ? "success" : "info",
+        orderId: order.id,
+        orderCode: orderLabel,
+        playerId: playerId || null,
+        title: isDone ? "Recarga enviada y completada" : "Recarga enviada al proveedor",
+        message: isDone
+          ? `El pedido ${orderLabel} se completó automáticamente para el ID ${playerId || "N/A"}.`
+          : `El pedido ${orderLabel} fue aceptado por el proveedor (Ref: ${res.order_id}) y está en proceso.`,
+      });
 
       return {
         dispatched: true,
@@ -395,12 +417,23 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
         })
         .eq("id", orderId);
 
+      const translated = translateBotError(errMsg);
+      await logBotEvent({
+        source: "supplier_dispatch",
+        level: translated.level,
+        orderId,
+        orderCode: label,
+        title: `${translated.title} (${label})`,
+        message: translated.message,
+        rawDetail: errMsg,
+      });
+
       await sendPushToAdmins(
         "orders",
         {
-          title: `Atención · Despacho fallido ${label}`,
-          body: errMsg.slice(0, 130),
-          url: "/admin/pedidos",
+          title: `${translated.title} · ${label}`,
+          body: translated.message.slice(0, 130),
+          url: "/admin/pines",
           tag: `dispatch-err-${orderId}`,
         },
         "order_created"

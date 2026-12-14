@@ -35,7 +35,8 @@ export async function middleware(request: NextRequest) {
   // Las rutas /api/* ya autentican internamente con getAuthenticatedContext() / requireAdminContext(),
   // evitando duplicar supabase.auth.getUser() (~600ms por cada petición API).
   if (pathname.startsWith("/api/")) {
-    if (!verifyCsrfOrigin(request)) {
+    // Las rutas /api/internal/* usan autenticación criptográfica HMAC-SHA256 (sin cookies de navegador)
+    if (!pathname.startsWith("/api/internal/") && !verifyCsrfOrigin(request)) {
       return csrfForbiddenResponse();
     }
     const apiRes = NextResponse.next({ request });
