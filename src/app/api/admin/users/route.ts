@@ -60,15 +60,22 @@ export async function PATCH(req: NextRequest) {
   const body = await req.json();
   const userId = z.string().uuid().parse(body.userId);
 
+  const rawWaCode = String(body.whatsappCountryCode || "").trim();
+  const normalizedWaCode = rawWaCode
+    ? rawWaCode.startsWith("+")
+      ? rawWaCode
+      : `+${rawWaCode.replace(/[^0-9]/g, "")}`
+    : "";
+
   try {
     const { error: uErr } = await supabase.rpc("admin_update_user", {
       p_user_id: userId,
-      p_full_name: String(body.fullName || "").slice(0, 120),
-      p_whatsapp_country_code: String(body.whatsappCountryCode || ""),
-      p_whatsapp_number: String(body.whatsappNumber || ""),
-      p_country: body.country ? String(body.country) : "",
+      p_full_name: String(body.fullName || "").trim().slice(0, 120),
+      p_whatsapp_country_code: normalizedWaCode,
+      p_whatsapp_number: String(body.whatsappNumber || "").replace(/[^0-9]/g, ""),
+      p_country: body.country ? String(body.country).trim().toUpperCase().slice(0, 2) : "",
       p_age: body.age ? Number(body.age) : (null as unknown as number),
-      p_nickname: body.nickname ? String(body.nickname) : "",
+      p_nickname: body.nickname ? String(body.nickname).trim() : "",
     });
     if (uErr) throw uErr;
 
@@ -81,7 +88,7 @@ export async function PATCH(req: NextRequest) {
       if (rErr) throw rErr;
     }
 
-    if (body.role && meRole === "admin_principal") {
+    if (body.role && (meRole === "admin_principal" || meRole === "admin_secundario")) {
       const { error: roleErr } = await supabase.rpc("admin_set_user_role", {
         p_user_id: userId,
         p_role: body.role,
@@ -101,6 +108,7 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
+    console.error("[admin/users PATCH]", err);
     const mapped = mapSafeBusinessError(err);
     return NextResponse.json({ error: mapped.message }, { status: mapped.status });
   }

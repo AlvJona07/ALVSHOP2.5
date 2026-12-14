@@ -134,8 +134,8 @@ export default function AdminUsersPage() {
           nickname: nickname || null,
           rank,
           rankExpiresAt: rankExpires ? new Date(rankExpires).toISOString() : null,
-          role: isMainAdmin && editing.id !== me?.id ? role : undefined,
-          permissions: isMainAdmin && role === "admin_secundario" ? perms : undefined,
+          role: editing.id !== me?.id ? role : undefined,
+          permissions: role === "admin_secundario" ? perms : undefined,
           balanceDelta: balanceDelta ? Number(balanceDelta) : undefined,
           balanceReason: balanceReason.trim() || undefined,
         }),
@@ -485,23 +485,42 @@ export default function AdminUsersPage() {
               </div>
             </div>
 
-            {/* Rol Administrativo y Permisos Delegados (Exclusivo Admin Principal) */}
-            {isMainAdmin && editing.id !== me?.id && (
+            {/* Rol Administrativo y Permisos Delegados */}
+            {editing.id !== me?.id && (isMainAdmin || editing.role !== "admin_principal") && (
               <div className="space-y-3 pt-2 border-t border-slate-800">
-                <div>
+                <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-amber-300">
                     Jerarquía de Rol del Sistema
                   </label>
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as UserRole)}
-                    className="mt-1 w-full rounded-xl bg-[#0D1117] border border-slate-800 px-3 py-2 text-xs text-white"
-                  >
-                    <option value="user">Usuario (Cliente / Revendedor)</option>
-                    <option value="admin_secundario">Admin Secundario (Permisos Delegados)</option>
-                    <option value="admin_principal">Admin Principal (Control Total)</option>
-                  </select>
+                  {role === "admin_secundario" && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPerms(
+                          perms.length === ADMIN_PERMISSIONS.length
+                            ? []
+                            : ADMIN_PERMISSIONS.map((p) => p.key)
+                        )
+                      }
+                      className="text-[11px] font-bold text-sky-400 hover:text-sky-300"
+                    >
+                      {perms.length === ADMIN_PERMISSIONS.length
+                        ? "Desmarcar todos"
+                        : "Marcar todos los permisos"}
+                    </button>
+                  )}
                 </div>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as UserRole)}
+                  className="mt-1 w-full rounded-xl bg-[#0D1117] border border-slate-800 px-3 py-2 text-xs text-white"
+                >
+                  <option value="user">Usuario (Cliente / Revendedor)</option>
+                  <option value="admin_secundario">Admin Secundario (Permisos Delegados)</option>
+                  {isMainAdmin && (
+                    <option value="admin_principal">Admin Principal (Control Total)</option>
+                  )}
+                </select>
 
                 {role === "admin_secundario" && (
                   <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0D1117] p-3 border border-slate-800">
