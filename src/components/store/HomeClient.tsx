@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   ArrowRight,
   Flame,
-  Gamepad2,
   ShieldCheck,
   Snowflake,
   Sparkles,
@@ -16,6 +15,7 @@ import { useApp } from "@/components/providers/AppProvider";
 import { formatMoney } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { CheckoutModal, type PurchasableItem } from "@/components/store/CheckoutModal";
+import { CatalogExplorer } from "@/components/store/CatalogExplorer";
 
 interface CategoryCard {
   id: string;
@@ -140,50 +140,24 @@ export function HomeClient({
         </div>
       </section>
 
-      {/* 2.4 Categorías del Catálogo */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 space-y-6">
+      {/* 2.4 Catálogo en Cápsulas + Grid 2 Columnas en Móvil */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 space-y-5">
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-sky-400">
               Catálogo Oficial
             </p>
-            <h2 className="text-2xl font-black text-white mt-1">Categorías Principales</h2>
+            <h2 className="text-2xl font-black text-white mt-1">Explora por Categoría</h2>
           </div>
           <Link
             href="/tienda"
             className="inline-flex items-center gap-1 text-xs font-bold text-sky-400 hover:text-sky-300"
           >
-            Ver todo el catálogo <ArrowRight className="h-3.5 w-3.5" />
+            Ir a la tienda <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {categories.map((cat) => (
-            <Link
-              key={cat.id}
-              href={`/tienda?cat=${encodeURIComponent(cat.slug)}`}
-              className="group alv-card alv-card-hover rounded-2xl p-5 flex items-center gap-4"
-            >
-              <div className="h-16 w-16 rounded-2xl bg-[#0D1117] border border-sky-500/30 flex items-center justify-center overflow-hidden shrink-0 group-hover:border-[#0066FF] transition">
-                {cat.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={cat.image_url} alt={cat.name} className="h-full w-full object-cover" />
-                ) : (
-                  <Gamepad2 className="h-8 w-8 text-sky-400" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-base font-extrabold text-white group-hover:text-sky-300 transition truncate">
-                  {cat.name}
-                </h3>
-                <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">
-                  {cat.description || "Explora todos los paquetes y servicios disponibles."}
-                </p>
-              </div>
-              <ArrowRight className="h-5 w-5 text-slate-500 group-hover:text-sky-400 group-hover:translate-x-0.5 transition shrink-0" />
-            </Link>
-          ))}
-        </div>
+        <CatalogExplorer showSearch={false} compactHeader />
       </section>
 
       {/* Productos de compra rápida */}
@@ -196,7 +170,7 @@ export function HomeClient({
             <h2 className="text-2xl font-black text-white mt-1">Productos Destacados</h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
             {featuredItems.map((item) => (
               <div
                 key={item.id}

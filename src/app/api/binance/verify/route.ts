@@ -16,6 +16,7 @@ import {
   isBinanceBotConfigured,
 } from "@/lib/binance/client";
 import { sendPushToAdmins, sendPushToUser } from "@/lib/push/webpush";
+import { dispatchOrderToSupplier } from "@/lib/integrations/dispatch";
 
 const VerifySchema = z.object({
   transactionId: z.string().trim().max(80),
@@ -344,27 +345,35 @@ export async function POST(req: NextRequest) {
 
     await cacheInvalidate("alv:catalog:base:v1");
 
-    // Notificaciones Push en tiempo real (Sección 3.2)
+    // Notificaciones Push en tiempo real (Sección 3.2) + Despacho automático a proveedores
     if (body.purpose === "order") {
       const resObj = (redeemResult as { status?: string }) || {};
-      void sendPushToUser(user.id, {
-        title:
-          resObj.status === "completed"
-            ? `¡Pedido ${orderCodeLabel} Completado!`
-            : `Pago Confirmado · ${orderCodeLabel}`,
-        body:
-          resObj.status === "completed"
-            ? "Pago Binance Pay verificado y pedido entregado automáticamente."
-            : `Pago de ${txAmount.toFixed(2)} USDT verificado vía Binance Pay. Tu pedido pasó a Procesando.`,
-        url: "/perfil?tab=billetera",
-        tag: `order-${body.orderId}`,
-      });
-      void sendPushToAdmins("orders", {
-        title: `Binance Pay Verificado · ${orderCodeLabel}`,
-        body: `${txAmount.toFixed(2)} USDT acreditados automáticamente (Ref: ${canonicalTxId}).`,
-        url: "/admin/pedidos",
-        tag: `admin-binance-${body.orderId}`,
-      });
+      let finalStatus = resObj.status || "processing";
+      if (finalStatus === "processing" && body.orderId) {
+        const dispatch = await dispatchOrderToSupplier(body.orderId);
+        if (dispatch.completed) finalStatus = "completed";
+      }
+
+      await Promise.allSettled([
+        sendPushToUser(user.id, {
+          title:
+            finalStatus === "completed"
+              ? `¡Pedido ${orderCodeLabel} Completado!`
+              : `Pago Confirmado · ${orderCodeLabel}`,
+          body:
+            finalStatus === "completed"
+              ? "Pago Binance Pay verificado y pedido entregado automáticamente."
+              : `Pago de ${txAmount.toFixed(2)} USDT verificado vía Binance Pay. Tu pedido pasó a Procesando.`,
+          url: "/perfil?tab=billetera",
+          tag: `order-${body.orderId}`,
+        }),
+        sendPushToAdmins("orders", {
+          title: `Binance Pay Verificado · ${orderCodeLabel}`,
+          body: `${txAmount.toFixed(2)} USDT acreditados automáticamente (Ref: ${canonicalTxId}).`,
+          url: "/admin/pedidos",
+          tag: `admin-binance-${body.orderId}`,
+        }),
+      ]);
 
       return NextResponse.json({
         ok: true,
@@ -374,7 +383,7 @@ export async function POST(req: NextRequest) {
         orderCode: orderCodeLabel,
         transactionId: canonicalTxId,
         amountUsdt: txAmount.toFixed(2),
-        status: resObj.status || "processing",
+        status: finalStatus,
         message: `¡Pago de ${txAmount.toFixed(2)} USDT verificado al instante para ${orderCodeLabel}!`,
       });
     }

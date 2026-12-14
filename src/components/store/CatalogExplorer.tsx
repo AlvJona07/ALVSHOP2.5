@@ -1,0 +1,626 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ChevronRight,
+  Flame,
+  FolderOpen,
+  Gamepad2,
+  Home,
+  Loader2,
+  Package,
+  Search,
+  ShoppingCart,
+  Zap,
+} from "lucide-react";
+import { useApp } from "@/components/providers/AppProvider";
+import { formatMoney } from "@/lib/constants";
+import { cn } from "@/lib/utils";
+import { CheckoutModal, type PurchasableItem } from "@/components/store/CheckoutModal";
+import { RelsLiveStockBanner } from "@/components/store/RelsLiveStockBanner";
+
+export interface CatalogNode extends PurchasableItem {
+  parent_id: string | null;
+  level: "category" | "subcategory" | "product" | "subproduct";
+  slug: string;
+  has_children: boolean;
+}
+
+function collectSellableDescendants(
+  rootId: string,
+  byParent: Map<string | null, CatalogNode[]>
+): CatalogNode[] {
+  const result: CatalogNode[] = [];
+  const stack = [...(byParent.get(rootId) || [])];
+  const visited = new Set<string>();
+
+  while (stack.length > 0) {
+    const cur = stack.shift()!;
+    if (visited.has(cur.id)) continue;
+    visited.add(cur.id);
+    if (!cur.has_children) {
+      result.push(cur);
+    } else {
+      const children = byParent.get(cur.id) || [];
+      stack.push(...children);
+    }
+  }
+  return result;
+}
+
+export function CatalogExplorer({
+  initialCatSlug,
+  showSearch = true,
+  compactHeader = false,
+}: {
+  initialCatSlug?: string | null;
+  showSearch?: boolean;
+  compactHeader?: boolean;
+}) {
+  const { activeCurrency } = useApp();
+
+  const [nodes, setNodes] = useState<CatalogNode[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedCatId, setSelectedCatId] = useState<string>("all");
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
+  const [selectedSubTabId, setSelectedSubTabId] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [checkoutItem, setCheckoutItem] = useState<PurchasableItem | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetch("/api/catalog?tree=1")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!active) return;
+        const all: CatalogNode[] = data.items || [];
+        setNodes(all);
+        if (initialCatSlug) {
+          const foundRoot = all.find(
+            (n) => n.parent_id === null && n.slug === initialCatSlug
+          );
+          if (foundRoot) {
+            setSelectedCatId(foundRoot.id);
+          } else {
+            const foundGame = all.find(
+              (n) => n.slug === initialCatSlug && n.has_children
+            );
+            if (foundGame) {
+              setSelectedGameId(foundGame.id);
+              if (foundGame.parent_id) setSelectedCatId(foundGame.parent_id);
+            }
+          }
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialCatSlug]);
+
+  const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const byParent = useMemo(() => {
+    const map = new Map<string | null, CatalogNode[]>();
+    for (const n of nodes) {
+      const list = map.get(n.parent_id) || [];
+      list.push(n);
+      map.set(n.parent_id, list);
+    }
+    return map;
+  }, [nodes]);
+
+  const rootCategories = useMemo(
+    () => (byParent.get(null) || []).filter((n) => n.level === "category" || n.has_children),
+    [byParent]
+  );
+
+  // Calcula precio mínimo ("Desde $X.XX") de todos los paquetes vendibles descendientes
+  const minPriceByNode = useMemo(() => {
+    const map = new Map<string, number | null>();
+    for (const n of nodes) {
+      if (!n.has_children) {
+        map.set(n.id, Number(n.price_usd || 0));
+      } else {
+        const sellables = collectSellableDescendants(n.id, byParent);
+        if (sellables.length === 0) {
+          map.set(n.id, null);
+        } else {
+          const minVal = Math.min(...sellables.map((s) => Number(s.price_usd || 0)));
+          map.set(n.id, minVal);
+        }
+      }
+    }
+    return map;
+  }, [nodes, byParent]);
+
+  // Juegos / servicios visibles en el grid principal (nivel 2 o categorías vendibles directas)
+  const gameGridItems = useMemo(() => {
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      return nodes.filter(
+        (n) =>
+          n.name.toLowerCase().includes(q) ||
+          (n.description || "").toLowerCase().includes(q)
+      );
+    }
+
+    if (selectedCatId === "all") {
+      const list: CatalogNode[] = [];
+      for (const root of nodes.filter((n) => n.parent_id === null)) {
+        if (!root.has_children) {
+          list.push(root);
+        } else {
+          const children = byParent.get(root.id) || [];
+          list.push(...children);
+        }
+      }
+      return list;
+    }
+
+    const chosen = byId.get(selectedCatId);
+    if (!chosen) return [];
+    if (!chosen.has_children) return [chosen];
+    return byParent.get(chosen.id) || [];
+  }, [nodes, byId, byParent, selectedCatId, search]);
+
+  const selectedGame = selectedGameId ? byId.get(selectedGameId) || null : null;
+
+  // Subcategorías / pestañas internas dentro del juego seleccionado
+  const gameSubTabs = useMemo(() => {
+    if (!selectedGame) return [];
+    const direct = byParent.get(selectedGame.id) || [];
+    // Muestra como pestaña cualquier hijo que sea subcategoría o que agrupe múltiples ítems
+    return direct.filter(
+      (c) =>
+        c.has_children &&
+        (c.level === "subcategory" || collectSellableDescendants(c.id, byParent).length > 1)
+    );
+  }, [selectedGame, byParent]);
+
+  // Paquetes vendibles visibles dentro del juego (con o sin pestaña seleccionada)
+  const gamePackages = useMemo(() => {
+    if (!selectedGame) return [];
+    if (selectedSubTabId !== "all") {
+      return collectSellableDescendants(selectedSubTabId, byParent);
+    }
+    return collectSellableDescendants(selectedGame.id, byParent);
+  }, [selectedGame, selectedSubTabId, byParent]);
+
+  const gameBreadcrumbs = useMemo(() => {
+    const trail: CatalogNode[] = [];
+    let cur = selectedGame;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      trail.unshift(cur);
+      cur = cur.parent_id ? byId.get(cur.parent_id) || null : null;
+    }
+    return trail;
+  }, [selectedGame, byId]);
+
+  const isFreeFireSelected = useMemo(() => {
+    if (!selectedGame) return false;
+    const s = `${selectedGame.slug} ${selectedGame.name}`.toLowerCase();
+    return s.includes("free-fire") || s.includes("free fire");
+  }, [selectedGame]);
+
+  const hasRelsProducts = useMemo(
+    () => nodes.some((n) => n.external_provider === "rels_store"),
+    [nodes]
+  );
+
+  // ---------------------------------------------------------------------------
+  // VISTA 2: DENTRO DE UN JUEGO / SERVICIO (Banner + Pastillas + Grid 2 cols)
+  // ---------------------------------------------------------------------------
+  if (selectedGame) {
+    const activeTabName =
+      selectedSubTabId === "all"
+        ? "Todos los paquetes"
+        : byId.get(selectedSubTabId)?.name || "Paquetes";
+
+    return (
+      <div className="space-y-5">
+        {/* Breadcrumb */}
+        <nav className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedGameId(null);
+              setSelectedSubTabId("all");
+            }}
+            className="inline-flex items-center gap-1 font-bold text-sky-400 hover:text-white transition"
+          >
+            <Home className="h-3.5 w-3.5" /> Inicio
+          </button>
+          {gameBreadcrumbs.map((b, idx) => {
+            const isLast = idx === gameBreadcrumbs.length - 1;
+            return (
+              <React.Fragment key={b.id}>
+                <ChevronRight className="h-3.5 w-3.5 text-slate-600" />
+                {isLast ? (
+                  <span className="font-bold text-white">{b.name}</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedGameId(null);
+                      setSelectedCatId(b.id);
+                      setSelectedSubTabId("all");
+                    }}
+                    className="font-semibold text-slate-300 hover:text-sky-400 transition"
+                  >
+                    {b.name}
+                  </button>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </nav>
+
+        {/* Banner del Juego con imagen configurada en Admin */}
+        <div className="relative overflow-hidden rounded-2xl border border-sky-500/25 bg-[#0D1117] min-h-[112px] sm:min-h-[140px] flex items-center">
+          {selectedGame.image_url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={selectedGame.image_url}
+              alt={selectedGame.name}
+              className="absolute inset-0 h-full w-full object-cover opacity-45"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#090B10]/95 via-[#090B10]/75 to-transparent" />
+          <div className="relative z-10 p-5 sm:p-7 space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white">
+              {selectedGame.name}
+            </h2>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#111827]/90 border border-sky-500/30 px-3 py-1 text-[11px] font-bold text-sky-200">
+              <Zap className="h-3.5 w-3.5 text-amber-400" />
+              <span>{selectedGame.description || "Recarga por ID • Instantáneo"}</span>
+            </div>
+          </div>
+        </div>
+
+        {isFreeFireSelected && hasRelsProducts && <RelsLiveStockBanner />}
+
+        {/* Pastillas / Pestañas internas (Subcategorías + Likes si es Free Fire) */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setSelectedSubTabId("all")}
+            className={cn(
+              "rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+              selectedSubTabId === "all"
+                ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+                : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+            )}
+          >
+            Todos
+          </button>
+
+          {gameSubTabs.map((sub) => (
+            <button
+              key={sub.id}
+              type="button"
+              onClick={() => setSelectedSubTabId(sub.id)}
+              className={cn(
+                "rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+                selectedSubTabId === sub.id
+                  ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+                  : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+              )}
+            >
+              {sub.name}
+            </button>
+          ))}
+
+          {isFreeFireSelected && (
+            <Link
+              href="/likes"
+              className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border bg-[#111827] border-rose-500/30 text-rose-300 hover:border-rose-400 hover:text-white transition"
+            >
+              <Flame className="h-3.5 w-3.5 text-rose-400" /> Likes
+            </Link>
+          )}
+        </div>
+
+        {/* Cabecera de paquetes */}
+        <div className="flex items-end justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-wider text-sky-400">
+              {activeTabName}
+            </p>
+            <p className="text-xs text-slate-400">
+              Mostrando {gamePackages.length} {gamePackages.length === 1 ? "paquete" : "paquetes"}
+            </p>
+          </div>
+        </div>
+
+        {/* Cuadrícula de 2 columnas en móvil */}
+        {gamePackages.length === 0 ? (
+          <div className="alv-card rounded-2xl p-10 text-center text-xs text-slate-400">
+            No hay paquetes configurados en esta subcategoría.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+            {gamePackages.map((pkg) => {
+              const img = pkg.image_url || selectedGame.image_url;
+              return (
+                <div
+                  key={pkg.id}
+                  className="alv-card alv-card-hover rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5 sm:gap-3">
+                    <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl bg-[#0D1117] border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
+                      {img ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={img}
+                          alt={pkg.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <Package className="h-6 w-6 text-sky-400/70" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-xs sm:text-sm font-black text-white leading-snug line-clamp-2">
+                        {pkg.name}
+                      </h3>
+                      <p className="text-[10px] sm:text-[11px] text-slate-400 line-clamp-1 mt-0.5">
+                        {pkg.description || "Recarga directa por ID"}
+                      </p>
+                      {pkg.stock_available !== null && (
+                        <span
+                          className={cn(
+                            "inline-block mt-1 rounded px-1.5 py-0.5 text-[9px] font-bold border",
+                            pkg.stock_available > 0
+                              ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                              : "bg-rose-500/15 border-rose-500/30 text-rose-300"
+                          )}
+                        >
+                          {pkg.stock_available > 0
+                            ? `${pkg.stock_available} disp.`
+                            : "Agotado"}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80">
+                    <span className="text-xs sm:text-sm font-black text-sky-300 truncate">
+                      {formatMoney(pkg.price_usd, activeCurrency)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={pkg.stock_available !== null && pkg.stock_available <= 0}
+                      onClick={() => setCheckoutItem(pkg)}
+                      className="inline-flex items-center gap-1 rounded-xl alv-glow-btn px-3 py-1.5 text-[11px] sm:text-xs font-extrabold text-white disabled:opacity-40 shrink-0"
+                    >
+                      Comprar
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <CheckoutModal item={checkoutItem} onClose={() => setCheckoutItem(null)} />
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // VISTA 1: CÁPSULAS DE CATEGORÍAS + GRID 2 COLUMNAS DE JUEGOS Y SERVICIOS
+  // ---------------------------------------------------------------------------
+  return (
+    <div className="space-y-5">
+      {/* Cabecera y buscador opcional */}
+      {(showSearch || !compactHeader) && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {!compactHeader && (
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-black text-white">Catálogo ALV SHOP</h1>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Entrega digital inmediata y pagos verificados en tiempo real
+              </p>
+            </div>
+          )}
+
+          {showSearch && (
+            <div className="relative w-full sm:w-80">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar juego, servicio o paquete..."
+                className="w-full rounded-xl bg-[#111827] border border-sky-500/25 pl-10 pr-4 py-2.5 text-xs text-white focus:border-[#0066FF] focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Cápsulas de Categorías (Chips horizontales sin recargar la página) */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={() => {
+            setSearch("");
+            setSelectedCatId("all");
+          }}
+          className={cn(
+            "rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+            selectedCatId === "all" && !search
+              ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+              : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+          )}
+        >
+          Todo
+        </button>
+
+        {rootCategories.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setSelectedCatId(cat.id);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+              selectedCatId === cat.id && !search
+                ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+                : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+            )}
+          >
+            {cat.image_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={cat.image_url}
+                alt={cat.name}
+                className="h-4 w-4 rounded-full object-cover"
+              />
+            )}
+            <span>{cat.name}</span>
+          </button>
+        ))}
+
+        <Link
+          href="/likes"
+          className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border bg-[#111827] border-rose-500/30 text-rose-300 hover:border-rose-400 hover:text-white transition"
+        >
+          <Flame className="h-3.5 w-3.5 text-rose-400" /> Likes Free Fire
+        </Link>
+      </div>
+
+      {/* Contador de resultados */}
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-black uppercase tracking-wider text-sky-400">
+          {search.trim() ? "Resultados de búsqueda" : "Juegos y Servicios"}
+        </span>
+        <span className="text-slate-400">
+          Mostrando {gameGridItems.length}
+        </span>
+      </div>
+
+      {/* Grid de 2 columnas en móvil */}
+      {loading ? (
+        <div className="py-16 flex items-center justify-center text-sky-400 gap-2">
+          <Loader2 className="h-6 w-6 animate-spin" />
+          <span className="text-sm font-semibold">Cargando catálogo...</span>
+        </div>
+      ) : gameGridItems.length === 0 ? (
+        <div className="alv-card rounded-2xl p-12 text-center space-y-2">
+          <Package className="h-10 w-10 text-slate-500 mx-auto" />
+          <p className="text-sm font-bold text-slate-300">
+            No hay elementos configurados en esta categoría.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          {gameGridItems.map((node) => {
+            const minPrice = minPriceByNode.get(node.id);
+            if (node.has_children) {
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setSelectedGameId(node.id);
+                    setSelectedSubTabId("all");
+                  }}
+                  className="text-left alv-card alv-card-hover rounded-2xl overflow-hidden flex flex-col justify-between group"
+                >
+                  <div>
+                    <div className="h-24 sm:h-32 w-full bg-[#0D1117] border-b border-slate-800/80 flex items-center justify-center overflow-hidden relative">
+                      {node.image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={node.image_url}
+                          alt={node.name}
+                          className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
+                        />
+                      ) : (
+                        <Gamepad2 className="h-9 w-9 text-sky-400/70" />
+                      )}
+                    </div>
+                    <div className="p-3 sm:p-4 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm sm:text-base font-black text-white group-hover:text-sky-300 transition truncate">
+                          {node.name}
+                        </h3>
+                        <span className="h-6 w-6 rounded-lg bg-[#161E31] border border-slate-700/80 flex items-center justify-center shrink-0 text-slate-300 group-hover:text-sky-300 group-hover:border-sky-500/40">
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </span>
+                      </div>
+                      <p className="text-[11px] sm:text-xs text-slate-400 line-clamp-1">
+                        {node.description || "Recargas y paquetes"}
+                      </p>
+                      {minPrice !== null && minPrice !== undefined && (
+                        <p className="text-[11px] sm:text-xs font-extrabold text-sky-300 pt-1">
+                          Desde {formatMoney(minPrice, activeCurrency)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            }
+
+            return (
+              <div
+                key={node.id}
+                className="alv-card alv-card-hover rounded-2xl overflow-hidden flex flex-col justify-between"
+              >
+                <div>
+                  <div className="h-24 sm:h-32 w-full bg-[#0D1117] border-b border-slate-800/80 flex items-center justify-center overflow-hidden">
+                    {node.image_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={node.image_url}
+                        alt={node.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <FolderOpen className="h-9 w-9 text-sky-400/70" />
+                    )}
+                  </div>
+                  <div className="p-3 sm:p-4 space-y-1">
+                    <h3 className="text-xs sm:text-sm font-black text-white line-clamp-1">
+                      {node.name}
+                    </h3>
+                    <p className="text-[11px] text-slate-400 line-clamp-1">
+                      {node.description || "Entrega inmediata"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="px-3 pb-3 sm:px-4 sm:pb-4 flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+                  <span className="text-xs sm:text-sm font-black text-sky-300 truncate">
+                    {formatMoney(node.price_usd, activeCurrency)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={node.stock_available !== null && node.stock_available <= 0}
+                    onClick={() => setCheckoutItem(node)}
+                    className="inline-flex items-center gap-1 rounded-xl alv-glow-btn px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-white disabled:opacity-40"
+                  >
+                    <ShoppingCart className="h-3 w-3" /> Comprar
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <CheckoutModal item={checkoutItem} onClose={() => setCheckoutItem(null)} />
+    </div>
+  );
+}

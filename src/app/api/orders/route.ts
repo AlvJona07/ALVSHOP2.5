@@ -4,6 +4,7 @@ import { getAuthenticatedContext } from "@/lib/security/auth-guard";
 import { mapSafeBusinessError } from "@/lib/security/csrf";
 import { sanitizePlainText } from "@/lib/security/sanitize";
 import { sendPushForOrderItem, sendPushToAdmins } from "@/lib/push/webpush";
+import { dispatchOrderToSupplier } from "@/lib/integrations/dispatch";
 import { cacheInvalidate } from "@/lib/redis/store";
 
 const CreateOrderSchema = z.object({
@@ -67,15 +68,21 @@ export async function POST(req: NextRequest) {
 
   await cacheInvalidate("alv:catalog:base:v1");
 
-  // Matriz 3.2 de Notificaciones Push (vinculada al producto/subproducto + garantizada con await)
+  // Matriz 3.2 de Notificaciones Push + Despacho automático a APIs de juegos/pines
   if (body.paymentKind === "wallet") {
+    let finalStatus = result.status;
+    if (result.status === "processing") {
+      const dispatch = await dispatchOrderToSupplier(result.order_id);
+      if (dispatch.completed) finalStatus = "completed";
+    }
+
     await Promise.allSettled([
       sendPushForOrderItem({
         userId: user.id,
         itemId: body.itemId,
         orderId: result.order_id,
         orderCode: result.order_code,
-        phase: result.status === "completed" ? "completed" : "paid",
+        phase: finalStatus === "completed" ? "completed" : "paid",
         amountUsd: Number(result.net_paid_amount),
         url: "/perfil?tab=billetera",
       }),
@@ -90,6 +97,8 @@ export async function POST(req: NextRequest) {
         "order_created"
       ),
     ]);
+
+    return NextResponse.json({ ...result, status: finalStatus });
   } else {
     await sendPushToAdmins(
       "orders",

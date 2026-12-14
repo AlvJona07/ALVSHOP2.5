@@ -5,6 +5,7 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { mapSafeBusinessError } from "@/lib/security/csrf";
 import { sanitizePlainText } from "@/lib/security/sanitize";
 import { sendPushForOrderItem } from "@/lib/push/webpush";
+import { dispatchOrderToSupplier } from "@/lib/integrations/dispatch";
 import { cacheInvalidate } from "@/lib/redis/store";
 
 export async function GET(req: NextRequest) {
@@ -64,6 +65,10 @@ export async function PATCH(req: NextRequest) {
   }
 
   const resObj = data as { order_id: string; user_id: string; status: string };
+  if (resObj.status === "processing") {
+    const dispatch = await dispatchOrderToSupplier(resObj.order_id);
+    if (dispatch.completed) resObj.status = "completed";
+  }
   await cacheInvalidate("alv:catalog:base:v1");
 
   // Matriz 3.2 Notificaciones Push al Cliente dueño del pedido (usa la notificación vinculada del producto/subproducto)

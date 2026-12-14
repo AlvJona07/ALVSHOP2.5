@@ -5,6 +5,7 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedContext } from "@/lib/security/auth-guard";
 import { sendPushToAdmins, sendPushToUser } from "@/lib/push/webpush";
 import { getHexzApiKey, getHexzLikesOptions } from "@/lib/integrations/hexz";
+import { dispatchOrderToSupplier } from "@/lib/integrations/dispatch";
 
 export async function GET() {
   const supabase = await createSupabaseServerClient();
@@ -98,6 +99,8 @@ export async function POST(req: NextRequest) {
       item_snapshot: {
         name: `Likes Free Fire · ${pkg.name} (+${pkg.likes_amount})`,
         path: ["Likes Free Fire", pkg.name],
+        external_provider: "hexz_likes",
+        likes_amount: pkg.likes_amount,
       },
       quantity: 1,
       currency_code: "USDT",
@@ -131,16 +134,20 @@ export async function POST(req: NextRequest) {
     description: `Likes Free Fire (+${pkg.likes_amount}) UID ${body.uid}`,
   });
 
-  void sendPushToUser(user.id, {
-    title: "Pago Confirmado",
-    body: `Tu paquete de +${pkg.likes_amount} Likes Free Fire está en proceso.`,
-    url: "/perfil?tab=billetera",
-  });
-  void sendPushToAdmins("orders", {
-    title: "Pedido Nuevo · Likes Free Fire",
-    body: `+${pkg.likes_amount} Likes para UID ${body.uid} (${body.region})`,
-    url: "/admin/pedidos",
-  });
+  await dispatchOrderToSupplier(order.id);
+
+  await Promise.allSettled([
+    sendPushToUser(user.id, {
+      title: "Pago Confirmado",
+      body: `Tu paquete de +${pkg.likes_amount} Likes Free Fire está en proceso.`,
+      url: "/perfil?tab=billetera",
+    }),
+    sendPushToAdmins("orders", {
+      title: "Pedido Nuevo · Likes Free Fire",
+      body: `+${pkg.likes_amount} Likes para UID ${body.uid} (${body.region})`,
+      url: "/admin/pedidos",
+    }),
+  ]);
 
   return NextResponse.json({ orderId: order.id });
 }
