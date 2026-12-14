@@ -425,7 +425,11 @@ export default function AdminCatalogPage() {
     setName(apiProd.name);
     setSlug(slugify(apiProd.name));
     const providerLabel = getProviderLabel(apiProd.provider);
-    setDescription(`Producto (${apiProd.section}) conectado vía ${providerLabel}.`);
+    setDescription(
+      apiProd.section === "pin" || apiProd.section === "recharge"
+        ? "Recarga directa por ID"
+        : "Entrega digital inmediata"
+    );
     setImageUrl(
       typeof apiProd.meta?.logo_url === "string" ? apiProd.meta.logo_url : ""
     );

@@ -66,10 +66,34 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  const hasRelsProducts = visibleItems.some(
+    (i) => (i as unknown as { external_provider?: string | null }).external_provider === "rels_store"
+  );
+
   const enriched = visibleItems.map((it) => {
     const meta = metaMap.get(it.id);
+    const {
+      external_provider: _ep,
+      external_product_id: _epid,
+      external_meta: _em,
+      ...safeItem
+    } = it as unknown as Record<string, unknown>;
+    void _ep;
+    void _epid;
+    void _em;
     return {
-      ...it,
+      ...safeItem,
+      id: it.id,
+      parent_id: it.parent_id,
+      level: it.level,
+      name: it.name,
+      slug: it.slug,
+      description: it.description,
+      image_url: it.image_url,
+      has_children: it.has_children,
+      stock_batch_id: it.stock_batch_id,
+      is_featured: it.is_featured,
+      sort_order: it.sort_order,
       price_usd: meta?.price_usd ?? 0,
       stock_available: meta?.stock_available ?? null,
       custom_fields: it.catalog_custom_fields || [],
@@ -77,7 +101,7 @@ export async function GET(req: NextRequest) {
   });
 
   if (includeTree) {
-    return NextResponse.json({ items: enriched });
+    return NextResponse.json({ items: enriched, hasRelsProducts });
   }
 
   return NextResponse.json({

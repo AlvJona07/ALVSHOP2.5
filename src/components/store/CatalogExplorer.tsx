@@ -20,6 +20,14 @@ import { cn } from "@/lib/utils";
 import { CheckoutModal, type PurchasableItem } from "@/components/store/CheckoutModal";
 import { RelsLiveStockBanner } from "@/components/store/RelsLiveStockBanner";
 
+function cleanPublicDescription(raw?: string | null, fallback = "Recarga directa por ID"): string {
+  if (!raw) return fallback;
+  if (/recargas\s*am[eé]rica|rels\s*store|hexz|conectado\s*v[ií]a|producto\s*\(pin\)/i.test(raw)) {
+    return fallback;
+  }
+  return raw;
+}
+
 export interface CatalogNode extends PurchasableItem {
   parent_id: string | null;
   level: "category" | "subcategory" | "product" | "subproduct";
@@ -61,6 +69,7 @@ export function CatalogExplorer({
   const { activeCurrency } = useApp();
 
   const [nodes, setNodes] = useState<CatalogNode[]>([]);
+  const [hasRelsProducts, setHasRelsProducts] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedCatId, setSelectedCatId] = useState<string>("all");
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
@@ -77,6 +86,7 @@ export function CatalogExplorer({
         if (!active) return;
         const all: CatalogNode[] = data.items || [];
         setNodes(all);
+        setHasRelsProducts(Boolean(data.hasRelsProducts));
         if (initialCatSlug) {
           const foundRoot = all.find(
             (n) => n.parent_id === null && n.slug === initialCatSlug
@@ -207,11 +217,6 @@ export function CatalogExplorer({
     const s = `${selectedGame.slug} ${selectedGame.name}`.toLowerCase();
     return s.includes("free-fire") || s.includes("free fire");
   }, [selectedGame]);
-
-  const hasRelsProducts = useMemo(
-    () => nodes.some((n) => n.external_provider === "rels_store"),
-    [nodes]
-  );
 
   // ---------------------------------------------------------------------------
   // VISTA 2: DENTRO DE UN JUEGO / SERVICIO (Banner + Pastillas + Grid 2 cols)
@@ -370,7 +375,7 @@ export function CatalogExplorer({
                         {pkg.name}
                       </h3>
                       <p className="text-[10px] sm:text-[11px] text-slate-400 line-clamp-1 mt-0.5">
-                        {pkg.description || "Recarga directa por ID"}
+                        {cleanPublicDescription(pkg.description, "Recarga directa por ID")}
                       </p>
                       {pkg.stock_available !== null && (
                         <span
@@ -560,7 +565,7 @@ export function CatalogExplorer({
                         </span>
                       </div>
                       <p className="text-[11px] sm:text-xs text-slate-400 line-clamp-1">
-                        {node.description || "Recargas y paquetes"}
+                        {cleanPublicDescription(node.description, "Recargas y paquetes")}
                       </p>
                       {minPrice !== null && minPrice !== undefined && (
                         <p className="text-[11px] sm:text-xs font-extrabold text-sky-300 pt-1">
@@ -596,7 +601,7 @@ export function CatalogExplorer({
                       {node.name}
                     </h3>
                     <p className="text-[11px] text-slate-400 line-clamp-1">
-                      {node.description || "Entrega inmediata"}
+                      {cleanPublicDescription(node.description, "Entrega inmediata")}
                     </p>
                   </div>
                 </div>
