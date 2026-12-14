@@ -20,6 +20,10 @@ import { buildGoogleFontsHref, getFontCss } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { CheckoutModal, type PurchasableItem } from "@/components/store/CheckoutModal";
 import { RelsLiveStockBanner } from "@/components/store/RelsLiveStockBanner";
+import {
+  FreeFireGiftsView,
+  isFreeFireGiftItem,
+} from "@/components/store/FreeFireGiftsView";
 
 function cleanPublicDescription(raw?: string | null, fallback = "Recarga directa por ID"): string {
   if (!raw) return fallback;
@@ -77,6 +81,10 @@ export function CatalogExplorer({
   const [selectedSubTabId, setSelectedSubTabId] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [checkoutItem, setCheckoutItem] = useState<PurchasableItem | null>(null);
+  const [checkoutInitQty, setCheckoutInitQty] = useState<number | undefined>(undefined);
+  const [checkoutInitFields, setCheckoutInitFields] = useState<
+    Record<string, string> | undefined
+  >(undefined);
 
   useEffect(() => {
     let active = true;
@@ -210,13 +218,39 @@ export function CatalogExplorer({
   }, [selectedGame, byParent]);
 
   // Paquetes vendibles visibles dentro del juego (con o sin pestaña seleccionada)
+  const allGamePackages = useMemo(() => {
+    if (!selectedGame) return [];
+    return collectSellableDescendants(selectedGame.id, byParent);
+  }, [selectedGame, byParent]);
+
+  const giftPackages = useMemo(
+    () => allGamePackages.filter((p) => isFreeFireGiftItem(p)),
+    [allGamePackages]
+  );
+
   const gamePackages = useMemo(() => {
     if (!selectedGame) return [];
+    if (selectedSubTabId === "__ff_gifts__") return giftPackages;
     if (selectedSubTabId !== "all") {
       return collectSellableDescendants(selectedSubTabId, byParent);
     }
-    return collectSellableDescendants(selectedGame.id, byParent);
-  }, [selectedGame, selectedSubTabId, byParent]);
+    return allGamePackages;
+  }, [selectedGame, selectedSubTabId, byParent, allGamePackages, giftPackages]);
+
+  const isFreeFireSelected = useMemo(() => {
+    if (!selectedGame) return false;
+    const s = `${selectedGame.slug} ${selectedGame.name}`.toLowerCase();
+    return s.includes("free-fire") || s.includes("free fire");
+  }, [selectedGame]);
+
+  const showGiftsInteractiveView = useMemo(() => {
+    if (!isFreeFireSelected || gamePackages.length === 0) return false;
+    if (selectedSubTabId === "__ff_gifts__") return true;
+    if (selectedSubTabId !== "all") {
+      return gamePackages.every((p) => isFreeFireGiftItem(p));
+    }
+    return false;
+  }, [isFreeFireSelected, selectedSubTabId, gamePackages]);
 
   const gameBreadcrumbs = useMemo(() => {
     const trail: CatalogNode[] = [];
@@ -229,12 +263,6 @@ export function CatalogExplorer({
     }
     return trail;
   }, [selectedGame, byId]);
-
-  const isFreeFireSelected = useMemo(() => {
-    if (!selectedGame) return false;
-    const s = `${selectedGame.slug} ${selectedGame.name}`.toLowerCase();
-    return s.includes("free-fire") || s.includes("free fire");
-  }, [selectedGame]);
 
   // ---------------------------------------------------------------------------
   // VISTA 2: DENTRO DE UN JUEGO / SERVICIO (Banner + Pastillas + Grid 2 cols)
@@ -339,6 +367,21 @@ export function CatalogExplorer({
             </button>
           ))}
 
+          {isFreeFireSelected && giftPackages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedSubTabId("__ff_gifts__")}
+              className={cn(
+                "rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+                selectedSubTabId === "__ff_gifts__"
+                  ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+                  : "bg-[#111827] border-amber-500/35 text-amber-300 hover:border-amber-400 hover:text-white"
+              )}
+            >
+              🎁 Pases, Cajas y Fragmentos
+            </button>
+          )}
+
           {isFreeFireSelected && (
             <Link
               href="/likes"
@@ -361,8 +404,21 @@ export function CatalogExplorer({
           </div>
         </div>
 
-        {/* Cuadrícula de 2 columnas en móvil */}
-        {gamePackages.length === 0 ? (
+        {/* Vista interactiva de Pases, Cajas y Fragmentos OR cuadrícula estándar de 2 cols */}
+        {showGiftsInteractiveView ? (
+          <FreeFireGiftsView
+            items={gamePackages}
+            fallbackImage={selectedGame.image_url}
+            onBuy={({ item, quantity, playerId, giftMessage }) => {
+              setCheckoutInitQty(quantity);
+              setCheckoutInitFields({
+                player_id: playerId,
+                ...(giftMessage ? { mensaje_regalo: giftMessage } : {}),
+              });
+              setCheckoutItem(item);
+            }}
+          />
+        ) : gamePackages.length === 0 ? (
           <div className="alv-card rounded-2xl p-10 text-center text-xs text-slate-400">
             No hay paquetes configurados en esta subcategoría.
           </div>
@@ -429,7 +485,11 @@ export function CatalogExplorer({
                     <button
                       type="button"
                       disabled={pkg.stock_available !== null && pkg.stock_available <= 0}
-                      onClick={() => setCheckoutItem(pkg)}
+                      onClick={() => {
+                        setCheckoutInitQty(undefined);
+                        setCheckoutInitFields(undefined);
+                        setCheckoutItem(pkg);
+                      }}
                       className="inline-flex items-center gap-1 rounded-xl alv-glow-btn px-3 py-1.5 text-[11px] sm:text-xs font-extrabold text-white disabled:opacity-40 shrink-0"
                     >
                       Comprar
@@ -441,7 +501,16 @@ export function CatalogExplorer({
           </div>
         )}
 
-        <CheckoutModal item={checkoutItem} onClose={() => setCheckoutItem(null)} />
+        <CheckoutModal
+          item={checkoutItem}
+          initialQuantity={checkoutInitQty}
+          initialFieldValues={checkoutInitFields}
+          onClose={() => {
+            setCheckoutItem(null);
+            setCheckoutInitQty(undefined);
+            setCheckoutInitFields(undefined);
+          }}
+        />
       </div>
     );
   }

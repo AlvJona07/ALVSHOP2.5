@@ -36,6 +36,7 @@ function extractTargets(
   let zoneId = "";
   let serverId = "";
   let region = "";
+  let giftMessage = "";
 
   for (const [k, val] of Object.entries(obj)) {
     const lk = k.toLowerCase();
@@ -45,6 +46,8 @@ function extractTargets(
       serverId = val;
     } else if (!region && /region/.test(lk)) {
       region = val;
+    } else if (!giftMessage && /(mensaje|gift_message|regalo)/.test(lk)) {
+      giftMessage = val;
     } else if (!playerId && /(player|jugador|uid|account|user_id|usuario)/.test(lk)) {
       playerId = val;
     }
@@ -69,7 +72,7 @@ function extractTargets(
     targetPayload.player_id = playerId;
   }
 
-  return { playerId, zoneId, serverId, region, targetPayload };
+  return { playerId, zoneId, serverId, region, giftMessage, targetPayload };
 }
 
 /**
@@ -137,7 +140,7 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
 
     const orderLabel = order.order_code || `#${order.id.slice(0, 8)}`;
     const customValues = (order.custom_field_values || {}) as Record<string, unknown>;
-    const { playerId, zoneId, serverId, region, targetPayload } = extractTargets(
+    const { playerId, zoneId, serverId, region, giftMessage, targetPayload } = extractTargets(
       customValues,
       expectedTargetFields
     );
@@ -258,6 +261,7 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
         idJugador: playerId,
         cantidad: order.quantity || 1,
         referencia: orderLabel,
+        mensajeRegalo: giftMessage || undefined,
       });
 
       const isDone = ["completado", "completed", "entregado"].includes(

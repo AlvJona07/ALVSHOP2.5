@@ -57,9 +57,16 @@ export interface PurchasableItem {
 interface CheckoutModalProps {
   item: PurchasableItem | null;
   onClose: () => void;
+  initialQuantity?: number;
+  initialFieldValues?: Record<string, string>;
 }
 
-export function CheckoutModal({ item, onClose }: CheckoutModalProps) {
+export function CheckoutModal({
+  item,
+  onClose,
+  initialQuantity,
+  initialFieldValues,
+}: CheckoutModalProps) {
   const router = useRouter();
   const {
     profile,
@@ -108,8 +115,30 @@ export function CheckoutModal({ item, onClose }: CheckoutModalProps) {
   const maxQty = Math.max(minQty, Number(item?.max_quantity || minQty));
 
   useEffect(() => {
-    setQuantity(Math.max(1, Number(item?.min_quantity || 1)));
-    setFieldValues({});
+    const startQty = initialQuantity
+      ? Math.min(maxQty, Math.max(minQty, initialQuantity))
+      : minQty;
+    setQuantity(startQty);
+
+    const prefilled: Record<string, string> = {};
+    if (initialFieldValues && item) {
+      for (const [k, v] of Object.entries(initialFieldValues)) {
+        if (v) prefilled[k] = v;
+      }
+      // Si el ítem tiene un campo de jugador con clave distinta (ej. player_id_1), lo rellena automáticamente
+      if (initialFieldValues.player_id) {
+        const playerField = item.custom_fields.find(
+          (f) =>
+            f.use_player_validator ||
+            f.field_type === "player_id" ||
+            /player|jugador|uid/i.test(f.field_key)
+        );
+        if (playerField && !prefilled[playerField.field_key]) {
+          prefilled[playerField.field_key] = initialFieldValues.player_id;
+        }
+      }
+    }
+    setFieldValues(prefilled);
     setPlayerInfo({ loading: false });
     setCouponDraft("");
     setAppliedCoupon(null);
@@ -117,7 +146,7 @@ export function CheckoutModal({ item, onClose }: CheckoutModalProps) {
     setManualRef("");
     setReceiptPath("");
     setPendingBinanceOrder(null);
-  }, [item?.id, item?.min_quantity]);
+  }, [item?.id, item?.min_quantity, initialQuantity, initialFieldValues, minQty, maxQty, item]);
 
   // Validador en vivo de ID de jugador (Debounce 600ms - Sección 6.7.1 Nivel 2)
   const validatorField = useMemo(
