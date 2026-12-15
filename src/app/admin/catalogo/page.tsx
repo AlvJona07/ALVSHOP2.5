@@ -29,6 +29,7 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { ImageInput } from "@/components/ui/ImageInput";
 import { FontPicker } from "@/components/ui/FontPicker";
+import { ChipStyleModal, type ChipStyleConfig } from "@/components/admin/ChipStyleModal";
 
 interface StockBatchSummary {
   id: string;
@@ -139,6 +140,8 @@ export default function AdminCatalogPage() {
   const [maxQuantity, setMaxQuantity] = useState("1");
   const [customFontEnabled, setCustomFontEnabled] = useState(false);
   const [fontFamily, setFontFamily] = useState("");
+  const [chipStyle, setChipStyle] = useState<ChipStyleConfig>({});
+  const [chipModalOpen, setChipModalOpen] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(true);
   const [pushTrigger, setPushTrigger] = useState<"paid" | "completed" | "both">("completed");
   const [pushTitle, setPushTitle] = useState("¡Tu compra de {producto} está lista!");
@@ -408,6 +411,7 @@ export default function AdminCatalogPage() {
     setMaxQuantity("1");
     setCustomFontEnabled(false);
     setFontFamily("");
+    setChipStyle({});
     setCostUsd("0.00");
     setPrices(
       Object.fromEntries(CUSTOMER_RANKS.map((r) => [r.value, "1.00"])) as Record<
@@ -518,6 +522,7 @@ export default function AdminCatalogPage() {
       min_quantity?: number;
       max_quantity?: number;
       font_family?: string | null;
+      chip_style?: ChipStyleConfig | null;
     };
     const loadedMin = Math.max(1, Number(extraMeta.min_quantity || 1));
     const loadedMax = Math.max(loadedMin, Number(extraMeta.max_quantity || loadedMin));
@@ -525,6 +530,7 @@ export default function AdminCatalogPage() {
     setMaxQuantity(String(loadedMax));
     setCustomFontEnabled(Boolean(extraMeta.font_family));
     setFontFamily(extraMeta.font_family || "");
+    setChipStyle(extraMeta.chip_style || {});
     const pushMeta = item as unknown as {
       push_enabled?: boolean;
       push_trigger?: "paid" | "completed" | "both";
@@ -746,6 +752,7 @@ export default function AdminCatalogPage() {
           minQuantity: Math.max(1, Number(minQuantity) || 1),
           maxQuantity: Math.max(Math.max(1, Number(minQuantity) || 1), Number(maxQuantity) || 1),
           fontFamily: customFontEnabled && fontFamily ? fontFamily : null,
+          chipStyle,
           pushEnabled,
           pushTrigger,
           pushTitle,
@@ -1828,6 +1835,35 @@ export default function AdminCatalogPage() {
             )}
           </div>
 
+          {/* Personalización de Etiqueta / Cápsula (abre modal dedicado) */}
+          <div className="rounded-2xl bg-[#0D1117] border border-sky-500/25 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-black text-sky-300">
+                Etiqueta / Cápsula en Tienda (Categoría, Subcategoría o Producto)
+              </p>
+              <div className="flex items-center gap-2">
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-extrabold border"
+                  style={{
+                    backgroundColor: chipStyle.bg || "#111827",
+                    color: chipStyle.text || "#E2E8F0",
+                    borderColor: chipStyle.border || "#1E293B",
+                  }}
+                >
+                  {chipStyle.icon && <span>{chipStyle.icon}</span>}
+                  <span>{chipStyle.label?.trim() || name.trim() || "Vista previa"}</span>
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setChipModalOpen(true)}
+              className="rounded-xl bg-sky-500/15 border border-sky-500/40 hover:bg-sky-500/25 px-3.5 py-2 text-xs font-extrabold text-sky-300"
+            >
+              Personalizar Etiqueta
+            </button>
+          </div>
+
           <button
             type="submit"
             disabled={saving}
@@ -1837,6 +1873,14 @@ export default function AdminCatalogPage() {
           </button>
         </form>
       </Modal>
+
+      <ChipStyleModal
+        open={chipModalOpen}
+        onClose={() => setChipModalOpen(false)}
+        itemName={name.trim()}
+        value={chipStyle}
+        onChange={setChipStyle}
+      />
     </div>
   );
 }

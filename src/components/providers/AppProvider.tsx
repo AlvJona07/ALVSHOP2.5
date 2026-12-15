@@ -31,6 +31,9 @@ export interface BrandingState {
   font_body?: string;
   font_buttons?: string;
   font_catalog?: string;
+  default_gift_message?: string | null;
+  allow_reseller_gift_message?: boolean;
+  likes_layout?: "grid" | "row";
 }
 
 export interface ProfileState {
@@ -52,6 +55,7 @@ export interface ProfileState {
   is_guest: boolean;
   is_suspended: boolean;
   mfa_required: boolean;
+  default_gift_message?: string | null;
 }
 
 export interface PaymentMethodInfo {

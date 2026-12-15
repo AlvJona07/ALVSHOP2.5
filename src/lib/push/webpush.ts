@@ -114,9 +114,13 @@ export const DEFAULT_EVENTS_CONFIG: Record<string, EventNotificationConfig> = {
   },
 };
 
-export async function getNotificationSettings(): Promise<GlobalNotificationSettings> {
-  const cached = await cacheGet<GlobalNotificationSettings>(NOTIF_SETTINGS_CACHE_KEY);
-  if (cached) return cached;
+export async function getNotificationSettings(
+  bypassCache = false
+): Promise<GlobalNotificationSettings> {
+  if (!bypassCache) {
+    const cached = await cacheGet<GlobalNotificationSettings>(NOTIF_SETTINGS_CACHE_KEY);
+    if (cached) return cached;
+  }
 
   try {
     const admin = getSupabaseAdminClient();
@@ -158,6 +162,25 @@ export function interpolatePushTemplate(
   });
 }
 
+async function getBrandPushIcon(): Promise<string> {
+  const cached = await cacheGet<string>("alv:brand:push_icon:v1");
+  if (cached) return cached;
+  try {
+    const admin = getSupabaseAdminClient();
+    const { data } = await admin
+      .from("branding_settings")
+      .select("logo_url, favicon_url" as never)
+      .eq("id", 1)
+      .maybeSingle();
+    const row = data as { logo_url?: string | null; favicon_url?: string | null } | null;
+    const icon = row?.logo_url || row?.favicon_url || "/favicon.ico";
+    await cacheSet("alv:brand:push_icon:v1", icon, 120);
+    return icon;
+  } catch {
+    return "/favicon.ico";
+  }
+}
+
 async function deliverToSubscriptions(
   subs: { id: string; endpoint: string; p256dh: string; auth: string }[],
   payload: PushPayload
@@ -167,7 +190,13 @@ async function deliverToSubscriptions(
   }
 
   const admin = getSupabaseAdminClient();
-  const bodyStr = JSON.stringify(payload);
+  const brandIcon = await getBrandPushIcon();
+  const enrichedPayload = {
+    ...payload,
+    icon: payload.icon || brandIcon,
+    badge: payload.icon || brandIcon,
+  };
+  const bodyStr = JSON.stringify(enrichedPayload);
   let sent = 0;
   let failed = 0;
 

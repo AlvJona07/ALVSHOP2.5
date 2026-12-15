@@ -11,13 +11,16 @@ import { useRouter } from "next/navigation";
 interface LikesPackage {
   id: string;
   name: string;
+  category_group?: string;
+  subtitle?: string | null;
   likes_amount: number;
   price_usd: string | number;
 }
 
 export default function LikesFreeFirePage() {
   const router = useRouter();
-  const { activeCurrency, profile, walletBalanceUsd, openTopupModal, refreshUserState } = useApp();
+  const { activeCurrency, branding, profile, walletBalanceUsd, openTopupModal, refreshUserState } =
+    useApp();
 
   const [packages, setPackages] = useState<LikesPackage[]>([]);
   const [selectedPkg, setSelectedPkg] = useState<LikesPackage | null>(null);
@@ -220,37 +223,109 @@ export default function LikesFreeFirePage() {
           </div>
         )}
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           <label className="text-xs font-bold uppercase tracking-wider text-sky-400">
             Selecciona tu paquete de Likes
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {packages.map((pkg) => {
-              const active = selectedPkg?.id === pkg.id;
-              return (
-                <button
-                  key={pkg.id}
-                  type="button"
-                  onClick={() => setSelectedPkg(pkg)}
-                  className={cn(
-                    "rounded-2xl border p-4 text-left transition space-y-2",
-                    active
-                      ? "bg-[#0066FF]/20 border-[#0066FF] shadow-lg shadow-blue-600/20"
-                      : "bg-[#0D1117] border-slate-800 hover:border-sky-500/40"
-                  )}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-300">{pkg.name}</span>
-                    <Heart className={cn("h-4 w-4", active ? "text-rose-400 fill-rose-400" : "text-slate-500")} />
-                  </div>
-                  <p className="text-xl font-black text-white">+{pkg.likes_amount} Likes</p>
-                  <p className="text-sm font-extrabold text-sky-300">
-                    {formatMoney(pkg.price_usd, activeCurrency)}
-                  </p>
-                </button>
+
+          {(() => {
+            const isRow = branding.likes_layout === "row";
+            const groups = Array.from(
+              new Set(packages.map((p) => p.category_group || "Paquetes de Likes"))
+            );
+            return groups.map((groupName) => {
+              const itemsInGroup = packages.filter(
+                (p) => (p.category_group || "Paquetes de Likes") === groupName
               );
-            })}
-          </div>
+              return (
+                <div key={groupName} className="space-y-2.5">
+                  {groups.length > 1 && (
+                    <p className="text-xs font-black text-slate-300 uppercase tracking-wider">
+                      {groupName}
+                    </p>
+                  )}
+                  <div
+                    className={
+                      isRow
+                        ? "flex flex-col gap-2.5"
+                        : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"
+                    }
+                  >
+                    {itemsInGroup.map((pkg) => {
+                      const active = selectedPkg?.id === pkg.id;
+                      return (
+                        <button
+                          key={pkg.id}
+                          type="button"
+                          onClick={() => setSelectedPkg(pkg)}
+                          className={cn(
+                            "rounded-2xl border p-4 text-left transition",
+                            isRow
+                              ? "flex items-center justify-between gap-4"
+                              : "space-y-2",
+                            active
+                              ? "bg-[#0066FF]/20 border-[#0066FF] shadow-lg shadow-blue-600/20"
+                              : "bg-[#0D1117] border-slate-800 hover:border-sky-500/40"
+                          )}
+                        >
+                          {isRow ? (
+                            <>
+                              <div className="flex items-center gap-3 min-w-0">
+                                <Heart
+                                  className={cn(
+                                    "h-5 w-5 shrink-0",
+                                    active ? "text-rose-400 fill-rose-400" : "text-slate-500"
+                                  )}
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-sm font-black text-white truncate">
+                                    {pkg.name} · +{pkg.likes_amount.toLocaleString("es")} Likes
+                                  </p>
+                                  {pkg.subtitle && (
+                                    <p className="text-[11px] text-slate-400 truncate">
+                                      {pkg.subtitle}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                              <span className="text-sm font-black text-sky-300 shrink-0">
+                                {formatMoney(pkg.price_usd, activeCurrency)}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <div className="flex items-center justify-between">
+                                <span className="text-xs font-bold text-slate-300 truncate">
+                                  {pkg.name}
+                                </span>
+                                <Heart
+                                  className={cn(
+                                    "h-4 w-4 shrink-0",
+                                    active ? "text-rose-400 fill-rose-400" : "text-slate-500"
+                                  )}
+                                />
+                              </div>
+                              <p className="text-lg sm:text-xl font-black text-white">
+                                +{pkg.likes_amount.toLocaleString("es")} Likes
+                              </p>
+                              {pkg.subtitle && (
+                                <p className="text-[10px] text-slate-400 line-clamp-1">
+                                  {pkg.subtitle}
+                                </p>
+                              )}
+                              <p className="text-sm font-extrabold text-sky-300">
+                                {formatMoney(pkg.price_usd, activeCurrency)}
+                              </p>
+                            </>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            });
+          })()}
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-800">

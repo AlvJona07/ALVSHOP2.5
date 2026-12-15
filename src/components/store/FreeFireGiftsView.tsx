@@ -63,15 +63,46 @@ export function FreeFireGiftsView({
   fallbackImage,
   onBuy,
 }: FreeFireGiftsViewProps) {
-  const { activeCurrency } = useApp();
+  const { activeCurrency, branding, profile, effectiveRank, refreshUserState } = useApp();
 
   const [uid, setUid] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [player, setPlayer] = useState<VerifiedPlayer | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
-  const [giftMessage, setGiftMessage] = useState("");
+  const [giftMessage, setGiftMessage] = useState(
+    () => profile?.default_gift_message || branding.default_gift_message || ""
+  );
+  const [savingDefaultMsg, setSavingDefaultMsg] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+
+  const isResellerOrAdmin =
+    Boolean(profile && !profile.is_guest) &&
+    (effectiveRank.startsWith("revendedor_") ||
+      profile?.role === "admin_principal" ||
+      profile?.role === "admin_secundario");
+  const canEditGiftMessage =
+    branding.allow_reseller_gift_message !== false ||
+    profile?.role === "admin_principal" ||
+    profile?.role === "admin_secundario";
+
+  async function savePersonalGiftMessage() {
+    setSavingDefaultMsg(true);
+    try {
+      const res = await fetch("/api/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ defaultGiftMessage: giftMessage.trim() }),
+      });
+      if (!res.ok) throw new Error("No se pudo guardar tu mensaje");
+      await refreshUserState();
+      toast.success("Mensaje de regalo guardado como tu predeterminado.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error");
+    } finally {
+      setSavingDefaultMsg(false);
+    }
+  }
 
   const passItems = useMemo(() => items.filter((i) => isGiftPassItem(i)), [items]);
   const counterItems = useMemo(
@@ -279,24 +310,38 @@ export function FreeFireGiftsView({
             </div>
           )}
 
-          {/* Mensaje opcional para regalo */}
-          <div className="pt-1">
-            <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-              <Gift className="h-3.5 w-3.5 text-sky-400" />
-              Mensaje para tu regalo (opcional)
-            </label>
-            <input
-              type="text"
-              maxLength={88}
-              value={giftMessage}
-              onChange={(e) => setGiftMessage(e.target.value.slice(0, 88))}
-              placeholder="Ej. Feliz cumple crack"
-              className="mt-1.5 w-full rounded-xl bg-[#0D1117] border border-slate-800 px-3.5 py-2.5 text-xs sm:text-sm text-white focus:border-[#0066FF] focus:outline-none"
-            />
-            <p className="text-[11px] text-slate-400 mt-1">
-              {88 - giftMessage.length} caracteres restantes
-            </p>
-          </div>
+          {/* Mensaje opcional para regalo (editable por admin y revendedores/clientes si está habilitado) */}
+          {canEditGiftMessage && (
+            <div className="pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Gift className="h-3.5 w-3.5 text-sky-400" />
+                  Mensaje para tu regalo (opcional)
+                </label>
+                {isResellerOrAdmin && (
+                  <button
+                    type="button"
+                    disabled={savingDefaultMsg}
+                    onClick={savePersonalGiftMessage}
+                    className="text-[11px] font-bold text-sky-400 hover:text-sky-300 disabled:opacity-50"
+                  >
+                    {savingDefaultMsg ? "Guardando..." : "Guardar como predeterminado"}
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                maxLength={88}
+                value={giftMessage}
+                onChange={(e) => setGiftMessage(e.target.value.slice(0, 88))}
+                placeholder={branding.default_gift_message || "Ej. Feliz cumple crack"}
+                className="mt-1.5 w-full rounded-xl bg-[#0D1117] border border-slate-800 px-3.5 py-2.5 text-xs sm:text-sm text-white focus:border-[#0066FF] focus:outline-none"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                {88 - giftMessage.length} caracteres restantes
+              </p>
+            </div>
+          )}
         </form>
       </section>
 

@@ -49,6 +49,9 @@ export async function PATCH(req: NextRequest) {
     font_body: normalizeFontName(body.font_body, "Inter"),
     font_buttons: normalizeFontName(body.font_buttons, "Inter"),
     font_catalog: normalizeFontName(body.font_catalog, "Inter"),
+    default_gift_message: sanitizePlainText(body.default_gift_message || "", 88),
+    allow_reseller_gift_message: body.allow_reseller_gift_message !== false,
+    likes_layout: body.likes_layout === "row" ? "row" : "grid",
   };
 
   const { error } = await supabase
@@ -57,7 +60,10 @@ export async function PATCH(req: NextRequest) {
     .eq("id", 1);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-  await cacheInvalidate("alv:bootstrap:v1");
+  await Promise.all([
+    cacheInvalidate("alv:bootstrap:v1"),
+    cacheInvalidate("alv:brand:push_icon:v1"),
+  ]);
   return NextResponse.json({ ok: true });
 }
 

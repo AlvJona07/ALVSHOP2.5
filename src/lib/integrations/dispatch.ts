@@ -256,12 +256,33 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
       if (!playerId) {
         throw new Error("Falta el ID de jugador para despachar en Rels Store.");
       }
+
+      let finalGiftMessage = giftMessage;
+      if (!finalGiftMessage) {
+        const [{ data: uProf }, { data: bSet }] = await Promise.all([
+          admin
+            .from("profiles")
+            .select("default_gift_message" as never)
+            .eq("id", order.user_id)
+            .maybeSingle(),
+          admin
+            .from("branding_settings")
+            .select("default_gift_message" as never)
+            .eq("id", 1)
+            .maybeSingle(),
+        ]);
+        finalGiftMessage =
+          (uProf as { default_gift_message?: string | null } | null)?.default_gift_message ||
+          (bSet as { default_gift_message?: string | null } | null)?.default_gift_message ||
+          "";
+      }
+
       const res = await createRelsGiftOrder({
         productoId: String(externalProductId),
         idJugador: playerId,
         cantidad: order.quantity || 1,
         referencia: orderLabel,
-        mensajeRegalo: giftMessage || undefined,
+        mensajeRegalo: finalGiftMessage || undefined,
       });
 
       const isDone = ["completado", "completed", "entregado"].includes(

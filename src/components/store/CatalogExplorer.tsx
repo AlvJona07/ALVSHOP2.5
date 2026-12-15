@@ -38,6 +38,13 @@ export interface CatalogNode extends PurchasableItem {
   level: "category" | "subcategory" | "product" | "subproduct";
   slug: string;
   has_children: boolean;
+  chip_style?: {
+    label?: string;
+    icon?: string;
+    bg?: string;
+    text?: string;
+    border?: string;
+  };
 }
 
 function collectSellableDescendants(
@@ -351,21 +358,36 @@ export function CatalogExplorer({
             Todos
           </button>
 
-          {gameSubTabs.map((sub) => (
-            <button
-              key={sub.id}
-              type="button"
-              onClick={() => setSelectedSubTabId(sub.id)}
-              className={cn(
-                "rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
-                selectedSubTabId === sub.id
-                  ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
-                  : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
-              )}
-            >
-              {sub.name}
-            </button>
-          ))}
+          {gameSubTabs.map((sub) => {
+            const active = selectedSubTabId === sub.id;
+            const cs = sub.chip_style;
+            const hasCustom = Boolean(cs && (cs.bg || cs.text || cs.border));
+            return (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setSelectedSubTabId(sub.id)}
+                style={
+                  !active && hasCustom
+                    ? {
+                        backgroundColor: cs?.bg || undefined,
+                        color: cs?.text || undefined,
+                        borderColor: cs?.border || undefined,
+                      }
+                    : undefined
+                }
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+                  active
+                    ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+                    : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+                )}
+              >
+                {cs?.icon && <span>{cs.icon}</span>}
+                <span>{cs?.label?.trim() || sub.name}</span>
+              </button>
+            );
+          })}
 
           {isFreeFireSelected && giftPackages.length > 0 && (
             <button
@@ -565,32 +587,50 @@ export function CatalogExplorer({
           Todo
         </button>
 
-        {rootCategories.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setSelectedCatId(cat.id);
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
-              selectedCatId === cat.id && !search
-                ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
-                : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
-            )}
-          >
-            {cat.image_url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={cat.image_url}
-                alt={cat.name}
-                className="h-4 w-4 rounded-full object-cover"
-              />
-            )}
-            <span>{cat.name}</span>
-          </button>
-        ))}
+        {rootCategories.map((cat) => {
+          const active = selectedCatId === cat.id && !search;
+          const cs = cat.chip_style;
+          const hasCustom = Boolean(cs && (cs.bg || cs.text || cs.border));
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setSelectedCatId(cat.id);
+              }}
+              style={
+                !active && hasCustom
+                  ? {
+                      backgroundColor: cs?.bg || undefined,
+                      color: cs?.text || undefined,
+                      borderColor: cs?.border || undefined,
+                    }
+                  : undefined
+              }
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+                active
+                  ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+                  : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+              )}
+            >
+              {cs?.icon ? (
+                <span>{cs.icon}</span>
+              ) : (
+                cat.image_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={cat.image_url}
+                    alt={cat.name}
+                    className="h-4 w-4 rounded-full object-cover"
+                  />
+                )
+              )}
+              <span>{cs?.label?.trim() || cat.name}</span>
+            </button>
+          );
+        })}
 
         <Link
           href="/likes"

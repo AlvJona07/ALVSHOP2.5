@@ -90,6 +90,25 @@ async function saveCatalogNode(req: NextRequest, isUpdate: boolean) {
       ? String(body.fontFamily).trim()
       : null;
 
+  const cleanChipStyle =
+    body.chipStyle && typeof body.chipStyle === "object"
+      ? {
+          ...(body.chipStyle.label
+            ? { label: sanitizePlainText(String(body.chipStyle.label), 40) }
+            : {}),
+          ...(body.chipStyle.icon ? { icon: String(body.chipStyle.icon).slice(0, 6) } : {}),
+          ...(/^#[0-9A-Fa-f]{6}$/.test(body.chipStyle.bg || "")
+            ? { bg: body.chipStyle.bg }
+            : {}),
+          ...(/^#[0-9A-Fa-f]{6}$/.test(body.chipStyle.text || "")
+            ? { text: body.chipStyle.text }
+            : {}),
+          ...(/^#[0-9A-Fa-f]{6}$/.test(body.chipStyle.border || "")
+            ? { border: body.chipStyle.border }
+            : {}),
+        }
+      : {};
+
   const payload = {
     parent_id: body.parentId || null,
     level: body.level,
@@ -107,6 +126,7 @@ async function saveCatalogNode(req: NextRequest, isUpdate: boolean) {
     min_quantity: isSellable ? minQty : 1,
     max_quantity: isSellable ? maxQty : 1,
     font_family: cleanFont,
+    chip_style: cleanChipStyle,
     push_enabled: isSellable ? body.pushEnabled !== false : false,
     push_trigger: pushTrigger,
     push_title: isSellable

@@ -20,7 +20,7 @@ export async function GET() {
 
   const admin = getSupabaseAdminClient();
   const [settings, subsRes, profilesRes, catalogRes, logsRes] = await Promise.all([
-    getNotificationSettings(),
+    getNotificationSettings(true),
     admin.from("push_subscriptions").select("id, user_id"),
     admin.from("profiles").select("id, role"),
     admin
@@ -95,14 +95,17 @@ const SaveGlobalSchema = z.object({
   action: z.literal("save_global"),
   push_enabled: z.boolean(),
   prompt_users_enabled: z.boolean(),
-  events_config: z.record(
-    z.string(),
-    z.object({
-      enabled: z.boolean(),
-      title: z.string().min(1).max(140),
-      body: z.string().min(1).max(320),
-    })
-  ),
+  events_config: z
+    .record(
+      z.string(),
+      z.object({
+        enabled: z.boolean().optional().default(true),
+        title: z.string().max(140).optional().default(""),
+        body: z.string().max(320).optional().default(""),
+      })
+    )
+    .optional()
+    .default({}),
 });
 
 const SaveCatalogItemSchema = z.object({
@@ -138,11 +141,12 @@ export async function PATCH(req: NextRequest) {
 
     const sanitizedEvents: Record<string, { enabled: boolean; title: string; body: string }> = {};
     for (const key of Object.keys(DEFAULT_EVENTS_CONFIG)) {
-      const incoming = parsed.events_config[key] || DEFAULT_EVENTS_CONFIG[key];
+      const def = DEFAULT_EVENTS_CONFIG[key];
+      const incoming = parsed.events_config?.[key];
       sanitizedEvents[key] = {
-        enabled: Boolean(incoming.enabled),
-        title: sanitizePlainText(incoming.title, 140),
-        body: sanitizePlainText(incoming.body, 320),
+        enabled: incoming ? Boolean(incoming.enabled) : def.enabled,
+        title: sanitizePlainText(incoming?.title || def.title, 140) || def.title,
+        body: sanitizePlainText(incoming?.body || def.body, 320) || def.body,
       };
     }
 
@@ -155,7 +159,8 @@ export async function PATCH(req: NextRequest) {
           prompt_users_enabled: parsed.prompt_users_enabled,
           events_config: sanitizedEvents,
           updated_at: new Date().toISOString(),
-        } as never
+        } as never,
+        { onConflict: "id" }
       );
 
     if (error) {
@@ -163,7 +168,14 @@ export async function PATCH(req: NextRequest) {
     }
 
     await cacheInvalidate("alv:notification_settings:v1");
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({
+      ok: true,
+      settings: {
+        push_enabled: parsed.push_enabled,
+        prompt_users_enabled: parsed.prompt_users_enabled,
+        events_config: sanitizedEvents,
+      },
+    });
   }
 
   if (raw?.action === "save_catalog_item") {

@@ -647,10 +647,33 @@ export function CheckoutModal({
             </div>
           </div>
 
+          {paymentKind === "wallet" && hasEnoughWallet && (
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <p className="text-emerald-300 font-bold">
+                  Saldo disponible: {formatMoney(walletBalanceUsd, activeCurrency)}
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Saldo restante tras compra:{" "}
+                  {formatMoney(
+                    Decimal.max(
+                      0,
+                      new Decimal(walletBalanceUsd || 0).sub(new Decimal(amounts.netUsd || 0))
+                    ).toFixed(2),
+                    activeCurrency
+                  )}
+                </p>
+              </div>
+              <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-[10px] font-black text-emerald-300">
+                Listo para pagar
+              </span>
+            </div>
+          )}
+
           {paymentKind === "wallet" && !hasEnoughWallet && (
             <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 flex items-center justify-between gap-2 text-xs">
               <span className="text-amber-200">
-                Saldo insuficiente ({formatMoney(walletBalanceUsd, activeCurrency)}).
+                Saldo disponible: {formatMoney(walletBalanceUsd, activeCurrency)} (insuficiente).
               </span>
               <button
                 type="button"

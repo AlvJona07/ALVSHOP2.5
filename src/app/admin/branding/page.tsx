@@ -173,6 +173,46 @@ export default function AdminBrandingPage() {
           </div>
         </div>
 
+        {/* Mensaje de Regalo por Defecto (Pases, Cajas y Fragmentos) */}
+        <div className="space-y-3 rounded-2xl bg-[#0D1117] border border-amber-500/25 p-4">
+          <div>
+            <h2 className="text-sm font-black text-white">
+              Mensaje de Regalo por Defecto (Pases, Cajas y Fragmentos)
+            </h2>
+            <p className="text-xs text-slate-400">
+              Mensaje que se enviará automáticamente en los regalos de Free Fire. Puedes permitir o bloquear que revendedores y clientes personalicen su propio mensaje.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            <div>
+              <label className="text-xs font-semibold text-slate-300">
+                Mensaje predeterminado del Admin (máx. 88 caracteres)
+              </label>
+              <input
+                type="text"
+                maxLength={88}
+                value={form.default_gift_message || ""}
+                onChange={(e) =>
+                  setForm({ ...form, default_gift_message: e.target.value.slice(0, 88) })
+                }
+                placeholder="Ej. Gracias por comprar en ALV SHOP"
+                className="mt-1 w-full rounded-xl bg-[#111827] border border-slate-800 px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer pt-4">
+              <input
+                type="checkbox"
+                checked={form.allow_reseller_gift_message !== false}
+                onChange={(e) =>
+                  setForm({ ...form, allow_reseller_gift_message: e.target.checked })
+                }
+                className="h-4 w-4 accent-[#0066FF]"
+              />
+              <span>Permitir que revendedores y clientes personalicen el mensaje de regalo</span>
+            </label>
+          </div>
+        </div>
+
         {/* Marca y Colores */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>

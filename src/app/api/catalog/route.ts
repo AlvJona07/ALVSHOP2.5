@@ -108,6 +108,7 @@ export async function GET(req: NextRequest) {
       unit_divisor: unitDivisor,
       default_quantity: defaultQty,
       font_family: (it as unknown as { font_family?: string | null }).font_family || null,
+      chip_style: (it as unknown as { chip_style?: Record<string, string> | null }).chip_style || {},
       price_usd: priceUsd,
       stock_available: meta?.stock_available ?? null,
       custom_fields: it.catalog_custom_fields || [],
