@@ -277,12 +277,15 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
           "";
       }
 
+      const guaranteedGiftMessage =
+        finalGiftMessage?.trim() || "Gracias por tu compra en ALV SHOP";
+
       const res = await createRelsGiftOrder({
         productoId: String(externalProductId),
         idJugador: playerId,
         cantidad: order.quantity || 1,
         referencia: orderLabel,
-        mensajeRegalo: finalGiftMessage || undefined,
+        mensajeRegalo: guaranteedGiftMessage,
       });
 
       const isDone = ["completado", "completed", "entregado"].includes(

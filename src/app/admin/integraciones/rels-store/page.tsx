@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useApp } from "@/components/providers/AppProvider";
 import type { RelsProduct, RelsStockData } from "@/lib/integrations/relsstore";
 import { describeApiOrderRequirements } from "@/lib/integrations/requirements";
 import {
@@ -43,6 +44,44 @@ interface ApprovedProductRow {
 }
 
 export default function RelsStoreSubpage() {
+  const { branding, refreshGlobalConfig } = useApp();
+  const [giftMsgDraft, setGiftMsgDraft] = useState(
+    branding.default_gift_message || "Gracias por tu compra en ALV SHOP"
+  );
+  const [allowResellerMsg, setAllowResellerMsg] = useState(
+    branding.allow_reseller_gift_message !== false
+  );
+  const [savingGiftMsg, setSavingGiftMsg] = useState(false);
+
+  useEffect(() => {
+    setGiftMsgDraft(branding.default_gift_message || "Gracias por tu compra en ALV SHOP");
+    setAllowResellerMsg(branding.allow_reseller_gift_message !== false);
+  }, [branding.default_gift_message, branding.allow_reseller_gift_message]);
+
+  async function saveRelsGiftMessage(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingGiftMsg(true);
+    try {
+      const res = await fetch("/api/admin/branding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...branding,
+          default_gift_message: giftMsgDraft.trim().slice(0, 88),
+          allow_reseller_gift_message: allowResellerMsg,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || "No se pudo guardar el mensaje");
+      await refreshGlobalConfig();
+      toast.success("Mensaje de regalo guardado. Reemplazará el mensaje predeterminado del proveedor.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error al guardar");
+    } finally {
+      setSavingGiftMsg(false);
+    }
+  }
+
   const [integration, setIntegration] = useState<IntegrationRow | null>(null);
   const [hasKey, setHasKey] = useState(false);
   const [keyInput, setKeyInput] = useState("");
@@ -282,6 +321,50 @@ export default function RelsStoreSubpage() {
           </button>
         </div>
       </div>
+
+      {/* Mensaje de Regalo Personalizado (reemplaza el mensaje predeterminado del proveedor) */}
+      <form
+        onSubmit={saveRelsGiftMessage}
+        className="alv-card rounded-2xl p-4 border border-amber-500/30 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-black text-white">
+              Mensaje de Regalo Predeterminado (Evita el mensaje de la otra página)
+            </h2>
+            <p className="text-xs text-slate-400">
+              Este texto siempre se enviará en cada regalo si el cliente o revendedor no escribe uno propio.
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allowResellerMsg}
+              onChange={(e) => setAllowResellerMsg(e.target.checked)}
+              className="h-4 w-4 accent-[#0066FF]"
+            />
+            <span>Permitir personalizar a revendedores y clientes</span>
+          </label>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            maxLength={88}
+            required
+            value={giftMsgDraft}
+            onChange={(e) => setGiftMsgDraft(e.target.value.slice(0, 88))}
+            placeholder="Ej: Gracias por tu compra en ALV SHOP"
+            className="flex-1 rounded-xl bg-[#0D1117] border border-slate-800 px-3.5 py-2 text-xs text-white"
+          />
+          <button
+            type="submit"
+            disabled={savingGiftMsg}
+            className="rounded-xl alv-glow-btn px-5 py-2 text-xs font-extrabold text-white disabled:opacity-50 shrink-0"
+          >
+            {savingGiftMsg ? "Guardando..." : "Guardar Mensaje"}
+          </button>
+        </div>
+      </form>
 
       {/* Saldo + Stock en vivo por región */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

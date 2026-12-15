@@ -1573,7 +1573,7 @@ export default function AdminCatalogPage() {
                       </label>
                       <input
                         type="number"
-                        step="0.01"
+                        step="0.000001"
                         min="0"
                         required
                         value={prices[r.value] || "0.00"}
@@ -1592,7 +1592,7 @@ export default function AdminCatalogPage() {
                   </label>
                   <input
                     type="number"
-                    step="0.01"
+                    step="0.000001"
                     min="0"
                     value={costUsd}
                     onChange={(e) => setCostUsd(e.target.value)}

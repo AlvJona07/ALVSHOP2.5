@@ -6,6 +6,14 @@ import { isSafeHttpUrl, sanitizePlainText } from "@/lib/security/sanitize";
 import { CUSTOMER_RANKS, type CustomerRank } from "@/lib/constants";
 import { ALLOWED_FONT_NAMES } from "@/lib/fonts";
 
+function formatUpTo6Decimals(val: unknown): string {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num)) return "0.00";
+  const trimmed = num.toFixed(6).replace(/0+$/, "");
+  const [intPart, decPart = ""] = trimmed.split(".");
+  return `${intPart}.${decPart.padEnd(2, "0")}`;
+}
+
 export async function GET() {
   try {
     const { supabase } = await requireAdminContext("catalog");
@@ -28,11 +36,13 @@ export async function GET() {
       ? await supabase.rpc("admin_get_item_costs", { p_item_ids: itemIds })
       : { data: [] };
 
-    const costMap = new Map((costsData || []).map((c) => [c.item_id, String(c.cost_usd)]));
+    const costMap = new Map(
+      (costsData || []).map((c) => [c.item_id, formatUpTo6Decimals(c.cost_usd)])
+    );
     const priceMap = new Map<string, Record<string, string>>();
     for (const p of pricesRes.data || []) {
       const entry = priceMap.get(p.item_id) || {};
-      entry[p.rank] = Number(p.price_usd).toFixed(2);
+      entry[p.rank] = formatUpTo6Decimals(p.price_usd);
       priceMap.set(p.item_id, entry);
     }
 
@@ -160,7 +170,7 @@ async function saveCatalogNode(req: NextRequest, isUpdate: boolean) {
       const priceRows = CUSTOMER_RANKS.map((r) => ({
         item_id: itemId!,
         rank: r.value as CustomerRank,
-        price_usd: Math.max(0, Number(body.prices[r.value] || 0)),
+        price_usd: Number(Math.max(0, Number(body.prices[r.value] || 0)).toFixed(6)),
       }));
       await supabase.from("catalog_prices").upsert(priceRows);
     }
@@ -168,7 +178,7 @@ async function saveCatalogNode(req: NextRequest, isUpdate: boolean) {
     if (body.costUsd !== undefined) {
       await supabase.rpc("admin_set_item_cost", {
         p_item_id: itemId,
-        p_cost: Math.max(0, Number(body.costUsd || 0)),
+        p_cost: Number(Math.max(0, Number(body.costUsd || 0)).toFixed(6)),
       });
     }
 
