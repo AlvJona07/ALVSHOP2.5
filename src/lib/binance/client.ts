@@ -216,25 +216,29 @@ export async function getBinanceAccountInfo(): Promise<{
  * Cacheado en Redis/memoria por 7 segundos para proteger los límites de Binance.
  */
 export async function fetchRecentBinancePayTransactions(
-  bypassCache = false
+  bypassCache = false,
+  limit = 100
 ): Promise<BinancePayTransaction[]> {
-  if (!bypassCache) {
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit || 100)));
+  if (!bypassCache && safeLimit <= 100) {
     const cached = await cacheGet<BinancePayTransaction[]>(RECENT_TX_CACHE_KEY);
-    if (cached) return cached;
+    if (cached) return cached.slice(0, safeLimit);
   }
 
   const payload = await binanceSignedGet<{
     code?: string;
     message?: string;
     data?: BinancePayTransaction[];
-  }>("/sapi/v1/pay/transactions", { limit: 100 });
+  }>("/sapi/v1/pay/transactions", { limit: safeLimit });
 
   if (payload.code && payload.code !== "000000") {
     throw new Error(`BINANCE_PAY_ERROR:${payload.code}:${payload.message || "unknown"}`);
   }
 
   const list = Array.isArray(payload.data) ? payload.data : [];
-  await cacheSet(RECENT_TX_CACHE_KEY, list, RECENT_TX_CACHE_TTL_SEC);
+  if (safeLimit === 100) {
+    await cacheSet(RECENT_TX_CACHE_KEY, list, RECENT_TX_CACHE_TTL_SEC);
+  }
   return list;
 }
 

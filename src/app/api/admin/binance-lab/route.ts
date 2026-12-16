@@ -43,6 +43,10 @@ export async function GET(req: NextRequest) {
     .maybeSingle();
 
   const includeRecent = req.nextUrl.searchParams.get("recent") === "1";
+  const rawLimit = Number(req.nextUrl.searchParams.get("limit") || 20);
+  const txLimit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(100, Math.floor(rawLimit)))
+    : 20;
   let recentTransactions: Array<{
     orderId: string;
     transactionId: string;
@@ -67,12 +71,12 @@ export async function GET(req: NextRequest) {
 
     if (includeRecent) {
       try {
-        const list = await fetchRecentBinancePayTransactions(true);
+        const list = await fetchRecentBinancePayTransactions(true, txLimit);
         if (!accountUid) {
           const foundUid = list.find((t) => typeof t.uid === "number")?.uid;
           if (foundUid) accountUid = foundUid;
         }
-        recentTransactions = list.slice(0, 20).map((tx) => ({
+        recentTransactions = list.slice(0, txLimit).map((tx) => ({
           orderId: tx.orderId,
           transactionId: tx.transactionId,
           amount: tx.amount,
@@ -101,6 +105,7 @@ export async function GET(req: NextRequest) {
     binancePayId: pm?.binance_pay_id || null,
     binanceEmail: pm?.binance_email || null,
     accountUid,
+    txLimit,
     recentTransactions,
     recentError,
   });

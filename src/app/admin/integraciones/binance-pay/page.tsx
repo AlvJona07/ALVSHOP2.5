@@ -42,6 +42,9 @@ export default function BinancePaySubpage() {
   const [binancePayId, setBinancePayId] = useState<string | null>(null);
   const [binanceEmail, setBinanceEmail] = useState<string | null>(null);
   const [recentError, setRecentError] = useState<string | null>(null);
+  const [txLimit, setTxLimit] = useState<number>(20);
+  const [txFilter, setTxFilter] = useState<"all" | "in" | "out">("all");
+  const [hasLoadedRecent, setHasLoadedRecent] = useState<boolean>(false);
 
   // Laboratorio de pruebas
   const [labPurpose, setLabPurpose] = useState<"order" | "topup">("order");
@@ -98,7 +101,7 @@ export default function BinancePaySubpage() {
     try {
       const [intRes, labRes] = await Promise.all([
         fetch("/api/admin/integrations", { cache: "no-store" }),
-        fetch("/api/admin/binance-lab?recent=1", { cache: "no-store" }),
+        fetch("/api/admin/binance-lab?recent=1&limit=20", { cache: "no-store" }),
       ]);
       if (intRes.ok) {
         const d = await intRes.json();
@@ -112,6 +115,7 @@ export default function BinancePaySubpage() {
         setBinanceEmail(lab.binanceEmail ?? null);
         setLabRecentTxs(lab.recentTransactions || []);
         setRecentError(lab.recentError || null);
+        setHasLoadedRecent(true);
       }
     } finally {
       setLabRecentLoading(false);
@@ -162,10 +166,13 @@ export default function BinancePaySubpage() {
     }
   }
 
-  async function loadRecentTxs(silent = false) {
+  async function loadRecentTxs(silent = false, customLimit?: number) {
+    const requestedLimit = Math.max(1, Math.min(100, Math.floor(customLimit ?? txLimit)));
     setLabRecentLoading(true);
     try {
-      const res = await fetch("/api/admin/binance-lab?recent=1", { cache: "no-store" });
+      const res = await fetch(`/api/admin/binance-lab?recent=1&limit=${requestedLimit}`, {
+        cache: "no-store",
+      });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Error al leer Binance");
       if (d.accountUid) setAccountUid(d.accountUid);
@@ -173,10 +180,13 @@ export default function BinancePaySubpage() {
       if (d.binanceEmail !== undefined) setBinanceEmail(d.binanceEmail);
       setLabRecentTxs(d.recentTransactions || []);
       setRecentError(d.recentError || null);
+      setHasLoadedRecent(true);
       if (d.recentError) {
         if (!silent) toast.error(d.recentError);
       } else if (!silent) {
-        toast.success(`${(d.recentTransactions || []).length} transacciones recientes cargadas.`);
+        toast.success(
+          `${(d.recentTransactions || []).length} transacciones recientes leídas (límite: ${requestedLimit}).`
+        );
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Error";
@@ -394,33 +404,104 @@ export default function BinancePaySubpage() {
         </div>
       </div>
 
-      {/* Laboratorio de Pruebas */}
-      <section className="alv-card rounded-2xl p-6 border border-sky-500/30 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FlaskConical className="h-5 w-5 text-sky-400" />
-            <div>
-              <h2 className="text-sm font-black uppercase tracking-wider text-sky-300">
-                Laboratorio de Pruebas (Simulación Segura · Sin Acreditar)
-              </h2>
-              <p className="text-xs text-slate-400">
-                Prueba IDs reales de tu cuenta Binance Pay, capturas OCR y múltiples montos USDT sin afectar saldo ni pedidos.
-              </p>
-            </div>
+      {/* Prueba Directa: Visor de Últimas Transacciones de la Cuenta (sin escribir ID) */}
+      <section className="alv-card rounded-2xl p-6 border border-amber-500/30 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-black uppercase tracking-wider text-amber-300 flex items-center gap-2">
+              <Zap className="h-4 w-4 text-amber-400" />
+              Prueba del Bot · Últimas Transacciones de tu Cuenta Binance Pay
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Consulta directamente los movimientos reales de tu cuenta sin necesidad de escribir ningún ID. Elige cuántas transacciones ver (1 a 100).
+            </p>
           </div>
-          <button
-            type="button"
-            disabled={labRecentLoading}
-            onClick={() => void loadRecentTxs()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3.5 py-2 text-xs font-bold text-sky-300"
-          >
-            {labRecentLoading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="h-3.5 w-3.5" />
-            )}
-            Cargar Últimas Tx de Binance
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Botones rápidos de cantidad */}
+            <div className="inline-flex items-center rounded-xl bg-[#0D1117] border border-slate-800 p-1">
+              {[10, 20, 30, 50, 100].map((qty) => (
+                <button
+                  key={qty}
+                  type="button"
+                  onClick={() => {
+                    setTxLimit(qty);
+                    void loadRecentTxs(false, qty);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                    txLimit === qty
+                      ? "bg-amber-500 text-slate-950"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {qty}
+                </button>
+              ))}
+            </div>
+
+            {/* Cantidad personalizada */}
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={txLimit}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (Number.isFinite(v)) setTxLimit(Math.max(1, Math.min(100, v)));
+              }}
+              title="Cantidad personalizada (1 a 100)"
+              className="w-16 rounded-xl bg-[#0D1117] border border-slate-700 px-2.5 py-1.5 text-xs font-mono text-white text-center"
+            />
+
+            <button
+              type="button"
+              disabled={labRecentLoading}
+              onClick={() => void loadRecentTxs(false, txLimit)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2 text-xs font-black text-slate-950 disabled:opacity-50"
+            >
+              {labRecentLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Ver Últimas {txLimit} Tx
+            </button>
+          </div>
+        </div>
+
+        {/* Filtro Entrantes / Salientes */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="inline-flex items-center gap-1.5">
+            {(
+              [
+                { key: "all", label: `Todas (${labRecentTxs.length})` },
+                {
+                  key: "in",
+                  label: `Entrantes (${labRecentTxs.filter((t) => t.isIncoming).length})`,
+                },
+                {
+                  key: "out",
+                  label: `Salientes (${labRecentTxs.filter((t) => !t.isIncoming).length})`,
+                },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setTxFilter(f.key)}
+                className={`rounded-lg px-2.5 py-1 font-bold border transition ${
+                  txFilter === f.key
+                    ? "bg-sky-500/20 border-sky-400/50 text-sky-300"
+                    : "bg-[#0D1117] border-slate-800 text-slate-400 hover:text-white"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[10px] text-slate-500">
+            Endpoint en vivo: GET /sapi/v1/pay/transactions?limit={txLimit}
+          </span>
         </div>
 
         {recentError && (
@@ -433,87 +514,116 @@ export default function BinancePaySubpage() {
           </div>
         )}
 
+        {!recentError && hasLoadedRecent && labRecentTxs.length === 0 && !labRecentLoading && (
+          <div className="rounded-xl bg-[#0D1117] border border-slate-800 p-5 text-center text-xs text-slate-400">
+            Binance respondió correctamente, pero no se encontraron movimientos recientes de <strong>Binance Pay</strong> en los últimos 30 días para esta cuenta.
+          </div>
+        )}
+
         {labRecentTxs.length > 0 && (
           <div className="rounded-xl bg-[#0D1117] border border-slate-800 p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-bold text-slate-300">
-                Últimas {labRecentTxs.length} transacciones en tu cuenta Binance Pay
-                {accountUid ? ` (UID: ${accountUid})` : ""}:
-              </p>
-              <span className="text-[10px] text-slate-500">En vivo desde /sapi/v1/pay/transactions</span>
-            </div>
-            <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
-              {labRecentTxs.map((tx) => (
-                <div
-                  key={`${tx.orderId}-${tx.transactionId}`}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-[#111827] border border-slate-800 px-3.5 py-2.5 text-[11px]"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded px-1.5 py-0.5 font-bold ${
-                          tx.isIncoming
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-rose-500/15 text-rose-300"
-                        }`}
-                      >
-                        {tx.isIncoming ? "ENTRANTE" : "SALIENTE"} {tx.amount} {tx.currency}
-                      </span>
-                      <code className="font-mono text-sky-300 font-bold">{tx.orderId}</code>
-                      <span className="text-slate-500 font-mono text-[10px]">
-                        Tx: {tx.transactionId}
-                      </span>
-                      {tx.transactionTime ? (
-                        <span className="text-slate-500 text-[10px]">
-                          · {new Date(tx.transactionTime).toLocaleString("es-VE")}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
-                        <FileText className="h-3 w-3 text-amber-400 shrink-0" />
-                        Descripción:{" "}
-                        <span className="text-white font-normal">
-                          {tx.note || tx.description || tx.orderType || "Sin nota"}
-                        </span>
-                      </span>
-                      {tx.payerName && (
-                        <span className="text-slate-400">
-                          · Remitente: <strong className="text-slate-200">{tx.payerName}</strong>
-                        </span>
-                      )}
-                      {tx.receiverName && !tx.isIncoming && (
-                        <span className="text-slate-400">
-                          · Destinatario: <strong className="text-slate-200">{tx.receiverName}</strong>
-                        </span>
-                      )}
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                        {tx.orderType}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLabTxId(tx.orderId);
-                      const absAmt = Math.abs(Number(tx.amount || 0));
-                      if (absAmt > 0) {
-                        setLabAmountsInput(
-                          `${Math.max(0.5, Number((absAmt - 0.5).toFixed(2)))}, ${absAmt.toFixed(2)}, ${(absAmt + 1).toFixed(2)}`
-                        );
-                      }
-                    }}
-                    className="rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-[10px] font-bold text-white shrink-0 self-start sm:self-center"
+            <div className="max-h-96 overflow-y-auto space-y-2 pr-1">
+              {labRecentTxs
+                .filter((tx) =>
+                  txFilter === "all" ? true : txFilter === "in" ? tx.isIncoming : !tx.isIncoming
+                )
+                .map((tx) => (
+                  <div
+                    key={`${tx.orderId}-${tx.transactionId}`}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-[#111827] border border-slate-800 px-3.5 py-2.5 text-[11px]"
                   >
-                    Usar ID
-                  </button>
-                </div>
-              ))}
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-bold ${
+                            tx.isIncoming
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-rose-500/15 text-rose-300"
+                          }`}
+                        >
+                          {tx.isIncoming ? "ENTRANTE" : "SALIENTE"} {tx.amount} {tx.currency}
+                        </span>
+                        <code className="font-mono text-sky-300 font-bold">{tx.orderId}</code>
+                        <button
+                          type="button"
+                          onClick={() => copyValue("Order ID", tx.orderId)}
+                          className="text-slate-400 hover:text-sky-300"
+                          title="Copiar Order ID"
+                        >
+                          <Copy className="h-3 w-3" />
+                        </button>
+                        <span className="text-slate-500 font-mono text-[10px]">
+                          Tx: {tx.transactionId}
+                        </span>
+                        {tx.transactionTime ? (
+                          <span className="text-slate-500 text-[10px]">
+                            · {new Date(tx.transactionTime).toLocaleString("es-VE")}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
+                          <FileText className="h-3 w-3 text-amber-400 shrink-0" />
+                          Descripción:{" "}
+                          <span className="text-white font-normal">
+                            {tx.note || tx.description || tx.orderType || "Sin nota"}
+                          </span>
+                        </span>
+                        {tx.payerName && (
+                          <span className="text-slate-400">
+                            · Remitente: <strong className="text-slate-200">{tx.payerName}</strong>
+                          </span>
+                        )}
+                        {tx.receiverName && !tx.isIncoming && (
+                          <span className="text-slate-400">
+                            · Destinatario: <strong className="text-slate-200">{tx.receiverName}</strong>
+                          </span>
+                        )}
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+                          {tx.orderType}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLabTxId(tx.orderId);
+                        const absAmt = Math.abs(Number(tx.amount || 0));
+                        if (absAmt > 0) {
+                          setLabAmountsInput(
+                            `${Math.max(0.5, Number((absAmt - 0.5).toFixed(2)))}, ${absAmt.toFixed(2)}, ${(absAmt + 1).toFixed(2)}`
+                          );
+                        }
+                        toast.info(`ID ${tx.orderId} cargado en el simulador.`);
+                      }}
+                      className="rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-[10px] font-bold text-white shrink-0 self-start sm:self-center"
+                    >
+                      Probar en Simulador
+                    </button>
+                  </div>
+                ))}
             </div>
           </div>
         )}
+      </section>
+
+      {/* Laboratorio de Pruebas (Simulador opcional de montos por ID) */}
+      <section className="alv-card rounded-2xl p-6 border border-sky-500/30 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FlaskConical className="h-5 w-5 text-sky-400" />
+            <div>
+              <h2 className="text-sm font-black uppercase tracking-wider text-sky-300">
+                Simulador de Reglas y Montos (Opcional · Sin Acreditar)
+              </h2>
+              <p className="text-xs text-slate-400">
+                Prueba capturas OCR o verifica cómo reaccionaría el bot ante un ID y varios montos USDT sin afectar saldo ni pedidos.
+              </p>
+            </div>
+          </div>
+        </div>
 
         <form onSubmit={runSimulation} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-2">
