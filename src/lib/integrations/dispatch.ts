@@ -210,8 +210,8 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
           status: isDone ? "completed" : "processing",
           completed_at: isDone ? new Date().toISOString() : null,
           delivery_message: isDone
-            ? `Recarga enviada exitosamente a tu cuenta (${orderLabel}).`
-            : `Recarga en curso con proveedor (Ref: ${res.order_id}).`,
+            ? "¡Entrega completada! Tu recarga ya fue acreditada en tu cuenta."
+            : "Tu pedido está en proceso de entrega en tu cuenta. Se completará automáticamente en instantes.",
           admin_notes: `[SUPPLIER_REF:ra:${res.order_id}] TX #${res.transaction_id} · Estado: ${res.status}`,
         })
         .eq("id", order.id);
@@ -297,8 +297,8 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
           status: isDone ? "completed" : "processing",
           completed_at: isDone ? new Date().toISOString() : null,
           delivery_message: isDone
-            ? `Regalo/Pase enviado exitosamente (${res.pedido.codigo}).`
-            : `Pedido enviado a Rels Store (${res.pedido.codigo}) · Estado: ${res.pedido.estado}.`,
+            ? "¡Entrega completada! Tus artículos ya fueron enviados a tu cuenta."
+            : "Tu pedido está en proceso de entrega en tu cuenta. Se completará automáticamente en instantes.",
           admin_notes: `[SUPPLIER_REF:rels:${res.pedido.codigo}] Estado: ${res.pedido.estado} · Jugador: ${res.pedido.jugador || playerId}`,
         })
         .eq("id", order.id);
@@ -348,8 +348,8 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
           status: isDone ? "completed" : "processing",
           completed_at: isDone ? new Date().toISOString() : null,
           delivery_message: isDone
-            ? `Likes enviados a tu cuenta (${res.likes_order.reference_code}).`
-            : `Orden de Likes en proceso (${res.likes_order.reference_code}).`,
+            ? "¡Entrega completada! Los Likes ya fueron enviados a tu cuenta."
+            : "Tu pedido de Likes está en proceso de entrega en tu cuenta.",
           admin_notes: `[SUPPLIER_REF:hexz_likes:${res.likes_order.reference_code}] ID: ${res.likes_order.id} · Estado: ${res.likes_order.status}`,
         })
         .eq("id", order.id);
@@ -379,15 +379,15 @@ export async function dispatchOrderToSupplier(orderId: string): Promise<Dispatch
         String(res.order.status || "").toLowerCase()
       );
       let deliveryMsg = isDone
-        ? `Recarga completada por Hexz (${res.order.reference_code}).`
-        : `Pedido enviado a Hexz (${res.order.reference_code}) · Estado: ${res.order.status}.`;
+        ? "¡Entrega completada! Tu recarga ya fue acreditada en tu cuenta."
+        : "Tu pedido está en proceso de entrega en tu cuenta. Se completará automáticamente en instantes.";
 
       if (isDone) {
         try {
           const codesRes = await getHexzOrderCodes(res.order.id);
           const codes = codesRes.order.items.flatMap((i) => i.codes || []);
           if (codes.length > 0) {
-            deliveryMsg = `Códigos entregados (${res.order.reference_code}): ${codes.join(" · ")}`;
+            deliveryMsg = `¡Entrega completada! Códigos: ${codes.join(" · ")}`;
           }
         } catch {
           // No es un producto de códigos/PIN

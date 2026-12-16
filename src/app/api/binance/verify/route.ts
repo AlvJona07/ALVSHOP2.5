@@ -17,6 +17,7 @@ import {
 } from "@/lib/binance/client";
 import { sendPushToAdmins, sendPushToUser } from "@/lib/push/webpush";
 import { dispatchOrderToSupplier } from "@/lib/integrations/dispatch";
+import { logBotEvent } from "@/lib/bot/live-logs";
 
 const VerifySchema = z.object({
   transactionId: z.string().trim().max(80),
@@ -237,46 +238,61 @@ export async function POST(req: NextRequest) {
     const txAmount = new Decimal(String(tx.amount || "0"));
     const txCurrency = String(tx.currency || "").toUpperCase();
 
+    const notifyRejection = async (title: string, detail: string) => {
+      await Promise.allSettled([
+        logBotEvent({
+          source: "binance_bot",
+          level: "warning",
+          orderId: body.purpose === "order" ? body.orderId || null : null,
+          orderCode: orderCodeLabel || null,
+          title,
+          message: detail,
+          rawDetail: `txId=${cleanTxId} user=${profile.email} amount=${txAmount.toFixed(2)} ${txCurrency}`,
+        }),
+        sendPushToAdmins(
+          body.purpose === "order" ? "orders" : "wallet",
+          {
+            title: `${title}${orderCodeLabel ? ` · ${orderCodeLabel}` : ""}`,
+            body: detail.slice(0, 140),
+            url: body.purpose === "order" ? "/admin/pedidos" : "/admin/saldo",
+            tag: `binance-reject-${cleanTxId}`,
+          },
+          "order_created"
+        ),
+      ]);
+    };
+
     // Regla 1: Sentido del flujo (crédito entrante positivo)
     if (!txAmount.gt(0)) {
-      return NextResponse.json(
-        {
-          error:
-            "La transacción encontrada no corresponde a un pago entrante recibido en la cuenta de ALV SHOP.",
-        },
-        { status: 422 }
-      );
+      const msg =
+        "La transacción encontrada no corresponde a un pago entrante recibido en la cuenta de ALV SHOP.";
+      await notifyRejection("Pago Binance rechazado (flujo saliente)", `${profile.email}: ${msg}`);
+      return NextResponse.json({ error: msg }, { status: 422 });
     }
 
     // Regla 2: Moneda válida (USDT)
     if (txCurrency !== "USDT") {
-      return NextResponse.json(
-        {
-          error: `Divisa inválida (${txCurrency || "desconocida"}). Solo se aceptan pagos en USDT.`,
-        },
-        { status: 422 }
-      );
+      const msg = `Divisa inválida (${txCurrency || "desconocida"}). Solo se aceptan pagos en USDT.`;
+      await notifyRejection("Pago Binance rechazado (divisa inválida)", `${profile.email}: ${msg}`);
+      return NextResponse.json({ error: msg }, { status: 422 });
     }
 
     // Regla 3: Consistencia de monto (exacto o superior, con tolerancia de 0.01 USDT)
     if (body.purpose === "topup" && txAmount.lt("1.00")) {
-      return NextResponse.json(
-        {
-          error: `Monto insuficiente. Tu recarga exige mínimo 1.00 USDT y se detectó una transferencia por ${txAmount.toFixed(2)} USDT. Contacta con soporte.`,
-        },
-        { status: 422 }
-      );
+      const msg = `Monto insuficiente. Tu recarga exige mínimo 1.00 USDT y se detectó una transferencia por ${txAmount.toFixed(2)} USDT. Contacta con soporte.`;
+      await notifyRejection("Recarga Binance rechazada (monto menor a 1 USDT)", `${profile.email}: envió ${txAmount.toFixed(2)} USDT.`);
+      return NextResponse.json({ error: msg }, { status: 422 });
     }
 
     if (txAmount.plus(TOLERANCE_USDT).lt(expectedAmount)) {
-      return NextResponse.json(
-        {
-          error: `Monto insuficiente. Tu ${
-            body.purpose === "order" ? "orden" : "recarga"
-          } exige ${expectedAmount.toFixed(2)} USDT y se detectó una transferencia por ${txAmount.toFixed(2)} USDT. Contacta con soporte.`,
-        },
-        { status: 422 }
+      const msg = `Monto insuficiente. Tu ${
+        body.purpose === "order" ? "orden" : "recarga"
+      } exige ${expectedAmount.toFixed(2)} USDT y se detectó una transferencia por ${txAmount.toFixed(2)} USDT. Contacta con soporte.`;
+      await notifyRejection(
+        "Pago Binance rechazado (monto insuficiente)",
+        `${profile.email}: exigía ${expectedAmount.toFixed(2)} USDT y envió ${txAmount.toFixed(2)} USDT (ID ${cleanTxId}).`
       );
+      return NextResponse.json({ error: msg }, { status: 422 });
     }
 
     // Regla 4: Idempotencia atómica en PostgreSQL (usamos orderId canónico de Binance
@@ -307,6 +323,10 @@ export async function POST(req: NextRequest) {
     if (redeemErr) {
       const msg = redeemErr.message || "";
       if (msg.includes("TX_ALREADY_REDEEMED") || redeemErr.code === "23505") {
+        await notifyRejection(
+          "Alerta: Intento de reutilizar comprobante Binance",
+          `${profile.email} intentó usar el Transaction ID ${canonicalTxId} que ya había sido acreditado previamente.`
+        );
         return NextResponse.json(
           {
             error:
@@ -355,6 +375,14 @@ export async function POST(req: NextRequest) {
       }
 
       await Promise.allSettled([
+        logBotEvent({
+          source: "binance_bot",
+          level: "success",
+          orderId: body.orderId || null,
+          orderCode: orderCodeLabel,
+          title: `Pago Binance Pay acreditado (${orderCodeLabel})`,
+          message: `Se verificaron ${txAmount.toFixed(2)} USDT (Ref: ${canonicalTxId}) de ${profile.email}. Estado actual: ${finalStatus}.`,
+        }),
         sendPushToUser(user.id, {
           title:
             finalStatus === "completed"

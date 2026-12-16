@@ -6,12 +6,17 @@ import { mapSafeBusinessError } from "@/lib/security/csrf";
 import { sanitizePlainText } from "@/lib/security/sanitize";
 import { sendPushForOrderItem } from "@/lib/push/webpush";
 import { dispatchOrderToSupplier } from "@/lib/integrations/dispatch";
+import { syncProcessingSupplierOrders } from "@/lib/integrations/sync-orders";
+import { broadcastRealtimeEvent } from "@/lib/supabase/realtime-broadcast";
 import { cacheInvalidate } from "@/lib/redis/store";
 
 export async function GET(req: NextRequest) {
   try {
     await requireAdminContext("orders");
     const status = req.nextUrl.searchParams.get("status") || "new";
+    if (status === "processing" || status === "completed") {
+      await syncProcessingSupplierOrders({ maxOrders: 15 }).catch(() => {});
+    }
     const admin = getSupabaseAdminClient();
     const { data } = await admin
       .from("orders")
@@ -91,21 +96,27 @@ export async function PATCH(req: NextRequest) {
     resObj.status === "completed" ||
     resObj.status === "rejected"
   ) {
-    await sendPushForOrderItem({
-      userId: resObj.user_id,
-      itemId: meta?.item_id,
-      itemName: meta?.item_name,
-      orderId: resObj.order_id,
-      orderCode: meta?.order_code,
-      phase:
-        resObj.status === "completed"
-          ? "completed"
-          : resObj.status === "rejected"
-          ? "rejected"
-          : "paid",
-      amountUsd: meta?.net_paid_amount ?? null,
-      url: "/perfil?tab=billetera",
-    });
+    await Promise.allSettled([
+      broadcastRealtimeEvent(`orders:user:${resObj.user_id}`, "order_changed", {
+        order_id: resObj.order_id,
+        status: resObj.status,
+      }),
+      sendPushForOrderItem({
+        userId: resObj.user_id,
+        itemId: meta?.item_id,
+        itemName: meta?.item_name,
+        orderId: resObj.order_id,
+        orderCode: meta?.order_code,
+        phase:
+          resObj.status === "completed"
+            ? "completed"
+            : resObj.status === "rejected"
+            ? "rejected"
+            : "paid",
+        amountUsd: meta?.net_paid_amount ?? null,
+        url: "/perfil?tab=billetera",
+      }),
+    ]);
   }
 
   return NextResponse.json(resObj);

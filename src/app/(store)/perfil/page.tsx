@@ -147,7 +147,11 @@ function ProfileContent() {
     void loadProfileData();
   }, [loadProfileData]);
 
-  // Realtime privado de pedidos del usuario
+  // Realtime privado de pedidos del usuario + respaldo automático cada 8s mientras haya pedidos activos
+  const hasActiveOrders = orders.some(
+    (o) => o.status === "new" || o.status === "processing"
+  );
+
   useEffect(() => {
     if (!profile || profile.is_guest) return;
     const supabase = getSupabaseBrowserClient();
@@ -158,10 +162,20 @@ function ProfileContent() {
         void refreshUserState();
       })
       .subscribe();
+
+    const timer = hasActiveOrders
+      ? window.setInterval(() => {
+          if (document.visibilityState === "visible") {
+            void loadProfileData();
+          }
+        }, 8000)
+      : null;
+
     return () => {
+      if (timer) window.clearInterval(timer);
       void supabase.removeChannel(ch);
     };
-  }, [profile, loadProfileData, refreshUserState]);
+  }, [profile, hasActiveOrders, loadProfileData, refreshUserState]);
 
   function openEditModal() {
     if (!profile) return;

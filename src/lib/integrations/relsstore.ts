@@ -275,3 +275,26 @@ export async function createRelsGiftOrder(params: {
     },
   });
 }
+
+/**
+ * Consulta el estado actual de un pedido en Rels Store — GET /pedidos/{codigo}.
+ */
+export async function getRelsOrderStatus(codigo: string) {
+  return relsFetch<{
+    pedido: {
+      codigo: string;
+      referencia: string | null;
+      estado: string;
+      producto: string;
+      juego?: string;
+      precio?: number;
+      moneda?: string;
+      jugador?: string | null;
+      motivo?: string | null;
+      creado?: string | null;
+      entregado?: string | null;
+      devuelto?: string | null;
+      correoLleno?: boolean | null;
+    };
+  }>(`/pedidos/${encodeURIComponent(codigo)}`);
+}
