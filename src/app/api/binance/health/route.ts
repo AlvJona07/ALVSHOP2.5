@@ -28,5 +28,6 @@ export async function GET() {
     readOnlySafe: health.readOnlySafe,
     ipRestrict: health.ipRestrict,
     transactionsFound: health.recentCount ?? 0,
+    accountUid: health.accountUid ?? null,
   });
 }

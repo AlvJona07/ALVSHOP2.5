@@ -59,10 +59,19 @@ export default function LoginPage() {
     <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 bg-[#090B10]">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          <Link href="/" className="inline-flex items-center gap-2">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl alv-glow-btn font-black text-white">
-              ALV
-            </span>
+          <Link href="/" className="inline-flex items-center justify-center gap-2">
+            {branding.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={branding.logo_url}
+                alt={branding.store_name}
+                className="h-14 w-14 rounded-2xl object-contain shadow-lg"
+              />
+            ) : (
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl alv-glow-btn font-black text-white">
+                ALV
+              </span>
+            )}
           </Link>
           <h1 className="text-2xl font-black text-white">Iniciar Sesión en {branding.store_name}</h1>
           <p className="text-xs text-slate-400">

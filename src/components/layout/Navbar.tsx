@@ -231,7 +231,16 @@ export function Navbar() {
             <div className="space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 text-sky-400" />
+                  {branding.logo_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={branding.logo_url}
+                      alt={branding.store_name}
+                      className="h-7 w-7 rounded-lg object-contain"
+                    />
+                  ) : (
+                    <Sparkles className="h-5 w-5 text-sky-400" />
+                  )}
                   <span className="font-black tracking-wide text-white">
                     {branding.store_name}
                   </span>

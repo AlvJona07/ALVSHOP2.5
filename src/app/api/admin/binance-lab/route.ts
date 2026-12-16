@@ -7,7 +7,10 @@ import { cacheInvalidate } from "@/lib/redis/store";
 import {
   fetchRecentBinancePayTransactions,
   findBinancePayTransaction,
+  formatBinancePayDescription,
+  getBinanceAccountInfo,
   isBinanceBotConfigured,
+  translateBinanceError,
 } from "@/lib/binance/client";
 
 const LabSimulateSchema = z.object({
@@ -33,7 +36,7 @@ export async function GET(req: NextRequest) {
   const admin = getSupabaseAdminClient();
   const { data: pm } = await admin
     .from("payment_methods")
-    .select("id, auto_verify, is_active, binance_pay_id")
+    .select("id, auto_verify, is_active, binance_pay_id, binance_email")
     .eq("kind", "binance_pay")
     .order("created_at", { ascending: true })
     .limit(1)
@@ -48,22 +51,46 @@ export async function GET(req: NextRequest) {
     orderType: string;
     transactionTime: number;
     isIncoming: boolean;
+    note: string | null;
+    description: string;
+    payerName: string | null;
+    payerBinanceId: number | null;
+    receiverName: string | null;
+    uid: number | null;
   }> = [];
+  let recentError: string | null = null;
+  let accountUid: number | null = null;
 
-  if (includeRecent && isBinanceBotConfigured()) {
-    try {
-      const list = await fetchRecentBinancePayTransactions(true);
-      recentTransactions = list.slice(0, 12).map((tx) => ({
-        orderId: tx.orderId,
-        transactionId: tx.transactionId,
-        amount: tx.amount,
-        currency: tx.currency,
-        orderType: tx.orderType,
-        transactionTime: tx.transactionTime,
-        isIncoming: Number(tx.amount) > 0,
-      }));
-    } catch {
-      // ignore
+  if (isBinanceBotConfigured()) {
+    const accountInfo = await getBinanceAccountInfo();
+    if (accountInfo?.uid) accountUid = accountInfo.uid;
+
+    if (includeRecent) {
+      try {
+        const list = await fetchRecentBinancePayTransactions(true);
+        if (!accountUid) {
+          const foundUid = list.find((t) => typeof t.uid === "number")?.uid;
+          if (foundUid) accountUid = foundUid;
+        }
+        recentTransactions = list.slice(0, 20).map((tx) => ({
+          orderId: tx.orderId,
+          transactionId: tx.transactionId,
+          amount: tx.amount,
+          currency: tx.currency,
+          orderType: tx.orderType,
+          transactionTime: tx.transactionTime,
+          isIncoming: Number(tx.amount) > 0,
+          note: tx.note?.trim() || null,
+          description: formatBinancePayDescription(tx),
+          payerName: tx.payerInfo?.name?.trim() || null,
+          payerBinanceId: tx.payerInfo?.binanceId ?? null,
+          receiverName: tx.receiverInfo?.name?.trim() || null,
+          uid: typeof tx.uid === "number" ? tx.uid : null,
+        }));
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : "Error al leer Binance Pay";
+        recentError = translateBinanceError(rawMsg);
+      }
     }
   }
 
@@ -72,7 +99,10 @@ export async function GET(req: NextRequest) {
     publicEnabled: Boolean(pm?.auto_verify),
     paymentMethodId: pm?.id || null,
     binancePayId: pm?.binance_pay_id || null,
+    binanceEmail: pm?.binance_email || null,
+    accountUid,
     recentTransactions,
+    recentError,
   });
 }
 
@@ -160,12 +190,10 @@ export async function POST(req: NextRequest) {
   try {
     tx = await findBinancePayTransaction(cleanTxId);
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : "Error al conectar con Binance Core API.";
     return NextResponse.json(
       {
-        error:
-          err instanceof Error
-            ? `Error al consultar Binance: ${err.message}`
-            : "Error al conectar con Binance Core API.",
+        error: translateBinanceError(rawMsg),
       },
       { status: 502 }
     );
@@ -263,6 +291,11 @@ export async function POST(req: NextRequest) {
       currency: txCurrency,
       orderType: tx.orderType,
       transactionTime: tx.transactionTime,
+      note: tx.note?.trim() || null,
+      description: formatBinancePayDescription(tx),
+      payerName: tx.payerInfo?.name?.trim() || null,
+      receiverName: tx.receiverInfo?.name?.trim() || null,
+      uid: typeof tx.uid === "number" ? tx.uid : null,
     },
     rules: {
       isIncoming,

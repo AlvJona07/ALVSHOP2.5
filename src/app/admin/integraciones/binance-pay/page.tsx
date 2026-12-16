@@ -4,13 +4,19 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Copy,
+  FileText,
   FlaskConical,
+  Hash,
   Image as ImageIcon,
   Loader2,
+  Mail,
   Play,
   RefreshCw,
+  UserCheck,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -31,6 +37,12 @@ export default function BinancePaySubpage() {
   const [publicEnabled, setPublicEnabled] = useState(false);
   const [togglingPublic, setTogglingPublic] = useState(false);
 
+  // Datos de la cuenta Binance conectada
+  const [accountUid, setAccountUid] = useState<number | null>(null);
+  const [binancePayId, setBinancePayId] = useState<string | null>(null);
+  const [binanceEmail, setBinanceEmail] = useState<string | null>(null);
+  const [recentError, setRecentError] = useState<string | null>(null);
+
   // Laboratorio de pruebas
   const [labPurpose, setLabPurpose] = useState<"order" | "topup">("order");
   const [labTxId, setLabTxId] = useState("");
@@ -47,6 +59,12 @@ export default function BinancePaySubpage() {
       orderType: string;
       transactionTime: number;
       isIncoming: boolean;
+      note?: string | null;
+      description?: string;
+      payerName?: string | null;
+      payerBinanceId?: number | null;
+      receiverName?: string | null;
+      uid?: number | null;
     }>
   >([]);
   const [labResult, setLabResult] = useState<{
@@ -61,6 +79,11 @@ export default function BinancePaySubpage() {
       currency: string;
       orderType: string;
       transactionTime: number;
+      note?: string | null;
+      description?: string;
+      payerName?: string | null;
+      receiverName?: string | null;
+      uid?: number | null;
     };
     rules?: {
       isIncoming: boolean;
@@ -71,17 +94,27 @@ export default function BinancePaySubpage() {
   } | null>(null);
 
   const loadData = useCallback(async () => {
-    const [intRes, labRes] = await Promise.all([
-      fetch("/api/admin/integrations", { cache: "no-store" }),
-      fetch("/api/admin/binance-lab", { cache: "no-store" }),
-    ]);
-    if (intRes.ok) {
-      const d = await intRes.json();
-      setBotStats(d.binanceBot || null);
-    }
-    if (labRes.ok) {
-      const lab = await labRes.json();
-      setPublicEnabled(Boolean(lab.publicEnabled));
+    setLabRecentLoading(true);
+    try {
+      const [intRes, labRes] = await Promise.all([
+        fetch("/api/admin/integrations", { cache: "no-store" }),
+        fetch("/api/admin/binance-lab?recent=1", { cache: "no-store" }),
+      ]);
+      if (intRes.ok) {
+        const d = await intRes.json();
+        setBotStats(d.binanceBot || null);
+      }
+      if (labRes.ok) {
+        const lab = await labRes.json();
+        setPublicEnabled(Boolean(lab.publicEnabled));
+        setAccountUid(lab.accountUid ?? null);
+        setBinancePayId(lab.binancePayId ?? null);
+        setBinanceEmail(lab.binanceEmail ?? null);
+        setLabRecentTxs(lab.recentTransactions || []);
+        setRecentError(lab.recentError || null);
+      }
+    } finally {
+      setLabRecentLoading(false);
     }
   }, []);
 
@@ -95,9 +128,16 @@ export default function BinancePaySubpage() {
       const res = await fetch("/api/binance/health");
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Fallo de conexión");
-      toast.success(`Conexión exitosa con Binance Core API (${d.transactionsFound} tx leídas).`);
+      if (d.accountUid) setAccountUid(d.accountUid);
+      setRecentError(null);
+      toast.success(
+        `Conexión exitosa con Binance Core API (${d.transactionsFound} tx leídas${d.accountUid ? ` · UID ${d.accountUid}` : ""}).`
+      );
+      void loadRecentTxs(true);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al conectar");
+      const msg = err instanceof Error ? err.message : "Error al conectar";
+      setRecentError(msg);
+      toast.error(msg);
     } finally {
       setTestingBinance(false);
     }
@@ -122,19 +162,34 @@ export default function BinancePaySubpage() {
     }
   }
 
-  async function loadRecentTxs() {
+  async function loadRecentTxs(silent = false) {
     setLabRecentLoading(true);
     try {
       const res = await fetch("/api/admin/binance-lab?recent=1", { cache: "no-store" });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Error al leer Binance");
+      if (d.accountUid) setAccountUid(d.accountUid);
+      if (d.binancePayId !== undefined) setBinancePayId(d.binancePayId);
+      if (d.binanceEmail !== undefined) setBinanceEmail(d.binanceEmail);
       setLabRecentTxs(d.recentTransactions || []);
-      toast.success(`${(d.recentTransactions || []).length} transacciones recientes cargadas.`);
+      setRecentError(d.recentError || null);
+      if (d.recentError) {
+        if (!silent) toast.error(d.recentError);
+      } else if (!silent) {
+        toast.success(`${(d.recentTransactions || []).length} transacciones recientes cargadas.`);
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error");
+      const msg = err instanceof Error ? err.message : "Error";
+      setRecentError(msg);
+      if (!silent) toast.error(msg);
     } finally {
       setLabRecentLoading(false);
     }
+  }
+
+  function copyValue(label: string, val: string) {
+    void navigator.clipboard.writeText(val);
+    toast.success(`${label} copiado: ${val}`);
   }
 
   async function handleOcrTest(e: React.ChangeEvent<HTMLInputElement>) {
@@ -249,6 +304,72 @@ export default function BinancePaySubpage() {
         </div>
       </div>
 
+      {/* Identidad de la Cuenta Binance Conectada */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="alv-card rounded-2xl p-4 border border-amber-500/25 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-400 flex items-center gap-1">
+              <UserCheck className="h-3.5 w-3.5 text-amber-400" /> ID de Cuenta Binance (UID)
+            </p>
+            <p className="text-base font-black font-mono text-white truncate mt-0.5">
+              {accountUid ? String(accountUid) : "Pendiente de lectura"}
+            </p>
+          </div>
+          {accountUid && (
+            <button
+              type="button"
+              onClick={() => copyValue("UID Binance", String(accountUid))}
+              className="rounded-lg bg-slate-800 hover:bg-slate-700 p-2 text-amber-300 shrink-0"
+              title="Copiar UID"
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="alv-card rounded-2xl p-4 border border-sky-500/25 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-400 flex items-center gap-1">
+              <Hash className="h-3.5 w-3.5 text-sky-400" /> Binance Pay ID (Tienda)
+            </p>
+            <p className="text-base font-black font-mono text-sky-300 truncate mt-0.5">
+              {binancePayId || "No configurado en 5.2"}
+            </p>
+          </div>
+          {binancePayId && (
+            <button
+              type="button"
+              onClick={() => copyValue("Binance Pay ID", binancePayId)}
+              className="rounded-lg bg-slate-800 hover:bg-slate-700 p-2 text-sky-300 shrink-0"
+              title="Copiar Pay ID"
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="alv-card rounded-2xl p-4 border border-slate-800 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-400 flex items-center gap-1">
+              <Mail className="h-3.5 w-3.5 text-slate-400" /> Correo Binance Receptor
+            </p>
+            <p className="text-sm font-bold text-slate-200 truncate mt-0.5">
+              {binanceEmail || "No configurado en 5.2"}
+            </p>
+          </div>
+          {binanceEmail && (
+            <button
+              type="button"
+              onClick={() => copyValue("Correo Binance", binanceEmail)}
+              className="rounded-lg bg-slate-800 hover:bg-slate-700 p-2 text-slate-300 shrink-0"
+              title="Copiar correo"
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Estadísticas */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="alv-card rounded-2xl p-4">
@@ -302,30 +423,77 @@ export default function BinancePaySubpage() {
           </button>
         </div>
 
+        {recentError && (
+          <div className="rounded-xl bg-rose-500/10 border border-rose-500/35 px-4 py-3 text-xs text-rose-200 flex items-start gap-2.5">
+            <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-rose-300">No se pudieron leer las transacciones de Binance</p>
+              <p className="mt-0.5 text-[11px] text-rose-200/90">{recentError}</p>
+            </div>
+          </div>
+        )}
+
         {labRecentTxs.length > 0 && (
           <div className="rounded-xl bg-[#0D1117] border border-slate-800 p-3 space-y-2">
-            <p className="text-[11px] font-bold text-slate-300">
-              Transacciones recientes en tu cuenta Binance Pay:
-            </p>
-            <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-slate-300">
+                Últimas {labRecentTxs.length} transacciones en tu cuenta Binance Pay
+                {accountUid ? ` (UID: ${accountUid})` : ""}:
+              </p>
+              <span className="text-[10px] text-slate-500">En vivo desde /sapi/v1/pay/transactions</span>
+            </div>
+            <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
               {labRecentTxs.map((tx) => (
                 <div
-                  key={tx.orderId}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#111827] border border-slate-800 px-3 py-2 text-[11px]"
+                  key={`${tx.orderId}-${tx.transactionId}`}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-[#111827] border border-slate-800 px-3.5 py-2.5 text-[11px]"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-bold ${
-                        tx.isIncoming
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : "bg-rose-500/15 text-rose-300"
-                      }`}
-                    >
-                      {tx.isIncoming ? "ENTRANTE" : "SALIENTE"} {tx.amount} {tx.currency}
-                    </span>
-                    <code className="font-mono text-sky-300">{tx.orderId}</code>
-                    <span className="text-slate-500">({tx.transactionId})</span>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-bold ${
+                          tx.isIncoming
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-rose-500/15 text-rose-300"
+                        }`}
+                      >
+                        {tx.isIncoming ? "ENTRANTE" : "SALIENTE"} {tx.amount} {tx.currency}
+                      </span>
+                      <code className="font-mono text-sky-300 font-bold">{tx.orderId}</code>
+                      <span className="text-slate-500 font-mono text-[10px]">
+                        Tx: {tx.transactionId}
+                      </span>
+                      {tx.transactionTime ? (
+                        <span className="text-slate-500 text-[10px]">
+                          · {new Date(tx.transactionTime).toLocaleString("es-VE")}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
+                        <FileText className="h-3 w-3 text-amber-400 shrink-0" />
+                        Descripción:{" "}
+                        <span className="text-white font-normal">
+                          {tx.note || tx.description || tx.orderType || "Sin nota"}
+                        </span>
+                      </span>
+                      {tx.payerName && (
+                        <span className="text-slate-400">
+                          · Remitente: <strong className="text-slate-200">{tx.payerName}</strong>
+                        </span>
+                      )}
+                      {tx.receiverName && !tx.isIncoming && (
+                        <span className="text-slate-400">
+                          · Destinatario: <strong className="text-slate-200">{tx.receiverName}</strong>
+                        </span>
+                      )}
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+                        {tx.orderType}
+                      </span>
+                    </div>
                   </div>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -337,7 +505,7 @@ export default function BinancePaySubpage() {
                         );
                       }
                     }}
-                    className="rounded-lg bg-sky-600 hover:bg-sky-500 px-2.5 py-1 text-[10px] font-bold text-white"
+                    className="rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-[10px] font-bold text-white shrink-0 self-start sm:self-center"
                   >
                     Usar ID
                   </button>
@@ -443,6 +611,20 @@ export default function BinancePaySubpage() {
                         {labResult.transaction?.amount} {labResult.transaction?.currency}
                       </strong>{" "}
                       · Tipo: <strong>{labResult.transaction?.orderType}</strong>
+                      {labResult.transaction?.transactionTime
+                        ? ` · ${new Date(labResult.transaction.transactionTime).toLocaleString("es-VE")}`
+                        : ""}
+                    </p>
+                    <p className="text-[11px] text-amber-200">
+                      Descripción del pago:{" "}
+                      <strong className="text-white">
+                        {labResult.transaction?.note ||
+                          labResult.transaction?.description ||
+                          "Sin nota/descripción"}
+                      </strong>
+                      {labResult.transaction?.payerName
+                        ? ` · Remitente: ${labResult.transaction.payerName}`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">

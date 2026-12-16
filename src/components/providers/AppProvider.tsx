@@ -211,6 +211,23 @@ export function AppProvider({
       const nextHref = buildGoogleFontsHref(uniqueFonts);
       if (link.href !== nextHref) link.href = nextHref;
     }
+
+    // Sincronizar favicon dinámicamente en el navegador (usa favicon_url o fallback a logo_url)
+    const activeFavicon = branding.favicon_url || branding.logo_url || null;
+    if (activeFavicon) {
+      const rels = ["icon", "shortcut icon", "apple-touch-icon"];
+      for (const rel of rels) {
+        let iconEl = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+        if (!iconEl) {
+          iconEl = document.createElement("link");
+          iconEl.rel = rel;
+          document.head.appendChild(iconEl);
+        }
+        if (iconEl.href !== activeFavicon) {
+          iconEl.href = activeFavicon;
+        }
+      }
+    }
   }, [
     branding.primary_color,
     branding.accent_color,
@@ -218,6 +235,8 @@ export function AppProvider({
     branding.font_body,
     branding.font_buttons,
     branding.font_catalog,
+    branding.favicon_url,
+    branding.logo_url,
   ]);
 
   const setCurrencyCode = useCallback((code: string) => {

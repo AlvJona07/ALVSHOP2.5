@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   try {
     const { branding } = await getCachedBootstrap();
     if (branding?.store_name) storeName = branding.store_name;
-    if (branding?.favicon_url) faviconUrl = branding.favicon_url;
+    faviconUrl = branding?.favicon_url || branding?.logo_url || null;
   } catch {
     // fallback metadata
   }

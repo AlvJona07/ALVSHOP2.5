@@ -2,9 +2,50 @@ import crypto from "node:crypto";
 import { fetch as undiciFetch, ProxyAgent, type Dispatcher } from "undici";
 import { cacheGet, cacheSet } from "@/lib/redis/store";
 
-const BINANCE_API_BASE = "https://api.binance.com";
+const BINANCE_API_BASES = [
+  "https://api.binance.com",
+  "https://api1.binance.com",
+  "https://api4.binance.com",
+];
 const RECENT_TX_CACHE_KEY = "alv:binance:pay:recent:v1";
 const RECENT_TX_CACHE_TTL_SEC = 7; // 5-10s TTL (Sección 4.2 / 6.7.1)
+const ACCOUNT_INFO_CACHE_KEY = "alv:binance:account:info:v1";
+const ACCOUNT_INFO_CACHE_TTL_SEC = 300; // 5 min
+
+export function translateBinanceError(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes("restricted location") || lower.includes("eligibility") || lower.includes("_451")) {
+    return "Binance bloqueó temporalmente la región del servidor (restricción geográfica HTTP 451). Ya configuramos el servidor en São Paulo (gru1); espera 1-2 minutos a que Vercel termine el redespliegue o configura STATIC_PROXY_URL.";
+  }
+  if (lower.includes("invalid api-key") || lower.includes("-2015")) {
+    return "API Key inválida, sin permisos de lectura o bloqueada por restricción de IP en Binance (-2015).";
+  }
+  if (lower.includes("signature for this request is not valid") || lower.includes("-1022")) {
+    return "Firma HMAC-SHA256 inválida: verifica que BINANCE_SECRET_KEY coincida exactamente con la API Key.";
+  }
+  if (lower.includes("timestamp for this request") || lower.includes("-1021")) {
+    return "Desfase de reloj con Binance (-1021). Intenta nuevamente en unos segundos.";
+  }
+  return raw;
+}
+
+export function formatBinancePayDescription(tx: BinancePayTransaction): string {
+  const parts: string[] = [];
+  if (tx.note && tx.note.trim()) {
+    parts.push(tx.note.trim());
+  }
+  const payer = tx.payerInfo?.name?.trim();
+  const receiver = tx.receiverInfo?.name?.trim();
+  if (Number(tx.amount) > 0 && payer) {
+    parts.push(`De: ${payer}`);
+  } else if (Number(tx.amount) < 0 && receiver) {
+    parts.push(`Para: ${receiver}`);
+  }
+  if (parts.length === 0) {
+    return tx.orderType || "Transferencia Binance Pay";
+  }
+  return parts.join(" · ");
+}
 
 export interface BinancePayTransaction {
   uid?: number;
@@ -86,41 +127,87 @@ async function binanceSignedGet<T>(
     .update(queryString)
     .digest("hex");
 
-  const url = `${BINANCE_API_BASE}${path}?${queryString}&signature=${signature}`;
   const dispatcher = getProxyDispatcher();
+  let lastError: Error | null = null;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  for (const base of BINANCE_API_BASES) {
+    const url = `${base}${path}?${queryString}&signature=${signature}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+
+    try {
+      const res = await undiciFetch(url, {
+        method: "GET",
+        headers: {
+          "X-MBX-APIKEY": apiKey,
+          Accept: "application/json",
+        },
+        dispatcher,
+        signal: controller.signal,
+      });
+
+      const text = await res.text();
+      let json: unknown;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        lastError = new Error(`BINANCE_INVALID_JSON_${res.status}`);
+        if (res.status >= 500 || res.status === 451) continue;
+        throw lastError;
+      }
+
+      if (!res.ok) {
+        const errObj = json as { code?: number; msg?: string };
+        lastError = new Error(
+          `BINANCE_API_ERROR:${errObj.code ?? res.status}:${errObj.msg || res.statusText}`
+        );
+        if (res.status >= 500 || res.status === 451) continue;
+        throw lastError;
+      }
+
+      return json as T;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error("Error al consultar Binance API");
+      const msg = lastError.message.toLowerCase();
+      if (
+        msg.includes("restricted location") ||
+        msg.includes("eligibility") ||
+        msg.includes("abort") ||
+        msg.includes("fetch failed")
+      ) {
+        continue;
+      }
+      throw lastError;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  throw lastError || new Error("No se pudo conectar con Binance API.");
+}
+
+/**
+ * Obtiene información básica de la cuenta Binance (UID y tipo de cuenta).
+ * Cacheado 5 minutos; retorna null si la API Key no tiene permiso Spot/Account.
+ */
+export async function getBinanceAccountInfo(): Promise<{
+  uid?: number;
+  accountType?: string;
+} | null> {
+  if (!isBinanceBotConfigured()) return null;
+  const cached = await cacheGet<{ uid?: number; accountType?: string }>(ACCOUNT_INFO_CACHE_KEY);
+  if (cached) return cached;
 
   try {
-    const res = await undiciFetch(url, {
-      method: "GET",
-      headers: {
-        "X-MBX-APIKEY": apiKey,
-        Accept: "application/json",
-      },
-      dispatcher,
-      signal: controller.signal,
-    });
-
-    const text = await res.text();
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new Error(`BINANCE_INVALID_JSON_${res.status}`);
-    }
-
-    if (!res.ok) {
-      const errObj = json as { code?: number; msg?: string };
-      throw new Error(
-        `BINANCE_API_ERROR:${errObj.code ?? res.status}:${errObj.msg || res.statusText}`
-      );
-    }
-
-    return json as T;
-  } finally {
-    clearTimeout(timer);
+    const data = await binanceSignedGet<{ uid?: number; accountType?: string }>("/api/v3/account");
+    const info = {
+      uid: typeof data.uid === "number" ? data.uid : undefined,
+      accountType: data.accountType,
+    };
+    await cacheSet(ACCOUNT_INFO_CACHE_KEY, info, ACCOUNT_INFO_CACHE_TTL_SEC);
+    return info;
+  } catch {
+    return null;
   }
 }
 
@@ -181,6 +268,7 @@ export async function checkBinanceBotHealth(): Promise<{
   readOnlySafe?: boolean;
   ipRestrict?: boolean;
   recentCount?: number;
+  accountUid?: number | null;
   error?: string;
 }> {
   const configured = isBinanceBotConfigured();
@@ -190,9 +278,10 @@ export async function checkBinanceBotHealth(): Promise<{
   }
 
   try {
-    const [restrictions, txs] = await Promise.all([
+    const [restrictions, txs, accountInfo] = await Promise.all([
       binanceSignedGet<BinanceApiRestrictions>("/sapi/v1/account/apiRestrictions"),
       fetchRecentBinancePayTransactions(true),
+      getBinanceAccountInfo(),
     ]);
 
     const readOnlySafe =
@@ -203,6 +292,8 @@ export async function checkBinanceBotHealth(): Promise<{
       !restrictions.enableInternalTransfer &&
       !restrictions.permitsUniversalTransfer;
 
+    const accountUid = accountInfo?.uid ?? txs.find((t) => typeof t.uid === "number")?.uid ?? null;
+
     return {
       ok: true,
       configured: true,
@@ -210,13 +301,15 @@ export async function checkBinanceBotHealth(): Promise<{
       readOnlySafe,
       ipRestrict: Boolean(restrictions.ipRestrict),
       recentCount: txs.length,
+      accountUid,
     };
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : "Error al consultar Binance API";
     return {
       ok: false,
       configured: true,
       proxyConfigured,
-      error: err instanceof Error ? err.message : "Error al consultar Binance API",
+      error: translateBinanceError(rawMsg),
     };
   }
 }
