@@ -50,6 +50,8 @@ function formatLikesCompact(likes?: number | null): string {
 interface FreeFireGiftsViewProps {
   items: CatalogNode[];
   fallbackImage?: string | null;
+  purchasesPaused?: boolean;
+  pausedLabel?: string | null;
   onBuy: (params: {
     item: CatalogNode;
     quantity: number;
@@ -61,6 +63,8 @@ interface FreeFireGiftsViewProps {
 export function FreeFireGiftsView({
   items,
   fallbackImage,
+  purchasesPaused = false,
+  pausedLabel = null,
   onBuy,
 }: FreeFireGiftsViewProps) {
   const { activeCurrency, branding, profile, effectiveRank, refreshUserState } = useApp();
@@ -75,6 +79,7 @@ export function FreeFireGiftsView({
   const [savingDefaultMsg, setSavingDefaultMsg] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [draftQuantities, setDraftQuantities] = useState<Record<string, string>>({});
 
   const isResellerOrAdmin =
     Boolean(profile && !profile.is_guest) &&
@@ -118,9 +123,12 @@ export function FreeFireGiftsView({
       return { min, max, isCounter: max > 1 };
     }
     const isCounter = isGiftCounterItem(item) || (item.max_quantity || 1) > 1;
-    const min = isCounter ? Math.max(10, Number(item.min_quantity || 10)) : 1;
+    const configuredMin = Number(item.min_quantity || 0);
+    const min = isCounter ? (configuredMin >= 1 ? configuredMin : 10) : 1;
+    const isBox = /caja|cofre/i.test(`${item.name} ${item.slug}`);
+    const defaultMax = isBox ? 500 : 1450;
     const max = isCounter
-      ? Math.max(min, Number(item.max_quantity && item.max_quantity > 1 ? item.max_quantity : 1450))
+      ? Math.max(min, Number(item.max_quantity && item.max_quantity > 1 ? item.max_quantity : defaultMax))
       : 1;
     return { min, max, isCounter };
   }
@@ -139,6 +147,28 @@ export function FreeFireGiftsView({
     const { min, max } = getBounds(item);
     const clamped = Math.min(max, Math.max(min, Math.floor(next) || min));
     setQuantities((prev) => ({ ...prev, [item.id]: clamped }));
+    setDraftQuantities((prev) => ({ ...prev, [item.id]: String(clamped) }));
+  }
+
+  function commitDraftQty(item: CatalogNode): number {
+    const { min, max } = getBounds(item);
+    const raw = draftQuantities[item.id];
+    if (raw === undefined) return getQty(item);
+    const parsed = raw.trim() === "" ? min : Math.floor(Number(raw));
+    if (!Number.isFinite(parsed) || parsed < min) {
+      setItemQty(item, min);
+      if (raw.trim() !== "") {
+        toast.info(`La cantidad mínima para ${item.name} es ${min}.`);
+      }
+      return min;
+    }
+    if (parsed > max) {
+      setItemQty(item, max);
+      toast.info(`La cantidad máxima para ${item.name} es ${max}.`);
+      return max;
+    }
+    setItemQty(item, parsed);
+    return parsed;
   }
 
   async function handleVerifyId(e?: React.FormEvent) {
@@ -177,6 +207,10 @@ export function FreeFireGiftsView({
   }
 
   function handleSelectAndBuy(item: CatalogNode) {
+    if (purchasesPaused) {
+      toast.error(pausedLabel || "Esta categoría está en mantenimiento temporal.");
+      return;
+    }
     const cleanUid = uid.replace(/[^0-9]/g, "");
     if (cleanUid.length < 5) {
       toast.error("Primero ingresa y verifica el UID del jugador en el paso 1.");
@@ -186,10 +220,11 @@ export function FreeFireGiftsView({
       toast.error("Esta cuenta no cumple los requisitos de región o nivel (mín. nivel 15).");
       return;
     }
+    const finalQty = commitDraftQty(item);
     setSelectedId(item.id);
     onBuy({
       item,
-      quantity: getQty(item),
+      quantity: finalQty,
       playerId: cleanUid,
       giftMessage: giftMessage.trim(),
     });
@@ -368,9 +403,10 @@ export function FreeFireGiftsView({
                   <button
                     key={item.id}
                     type="button"
+                    disabled={purchasesPaused}
                     onClick={() => handleSelectAndBuy(item)}
                     className={cn(
-                      "text-left rounded-2xl border p-4 flex items-center justify-between gap-3 transition",
+                      "text-left rounded-2xl border p-4 flex items-center justify-between gap-3 transition disabled:opacity-50 disabled:cursor-not-allowed",
                       isSelected
                         ? "bg-[#111D35] border-sky-400 shadow-lg shadow-sky-500/20"
                         : "alv-card alv-card-hover"
@@ -400,7 +436,7 @@ export function FreeFireGiftsView({
                       </div>
                     </div>
                     <span className="rounded-xl alv-glow-btn px-3 py-2 text-xs font-extrabold text-white shrink-0 inline-flex items-center gap-1">
-                      <ShoppingCart className="h-3.5 w-3.5" /> Comprar
+                      <ShoppingCart className="h-3.5 w-3.5" /> {purchasesPaused ? "En pausa" : "Comprar"}
                     </span>
                   </button>
                 );
@@ -480,25 +516,29 @@ export function FreeFireGiftsView({
                             −
                           </button>
                           <input
-                            type="number"
-                            min={min}
-                            max={max}
-                            value={qty}
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            value={draftQuantities[item.id] ?? String(qty)}
+                            onFocus={(e) => e.currentTarget.select()}
                             onChange={(e) => {
-                              const raw = e.target.value;
-                              if (raw === "") {
-                                setQuantities((prev) => ({ ...prev, [item.id]: min }));
-                                return;
-                              }
-                              const num = Math.floor(Number(raw));
-                              if (Number.isFinite(num)) {
-                                setQuantities((prev) => ({
-                                  ...prev,
-                                  [item.id]: Math.min(max, Math.max(0, num)),
-                                }));
+                              const digits = e.target.value.replace(/[^0-9]/g, "");
+                              setDraftQuantities((prev) => ({ ...prev, [item.id]: digits }));
+                              if (digits !== "") {
+                                const num = Math.floor(Number(digits));
+                                if (Number.isFinite(num) && num >= min && num <= max) {
+                                  setQuantities((prev) => ({ ...prev, [item.id]: num }));
+                                }
                               }
                             }}
-                            onBlur={() => setItemQty(item, qty)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                commitDraftQty(item);
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            onBlur={() => commitDraftQty(item)}
                             className="w-20 h-9 rounded-xl bg-[#0D1117] border border-slate-700 text-center text-sm font-black text-white focus:border-[#0066FF] focus:outline-none"
                           />
                           <button
@@ -522,10 +562,11 @@ export function FreeFireGiftsView({
                         </span>
                         <button
                           type="button"
+                          disabled={purchasesPaused}
                           onClick={() => handleSelectAndBuy(item)}
-                          className="rounded-xl alv-glow-btn px-4 py-2 text-xs font-extrabold text-white inline-flex items-center gap-1.5"
+                          className="rounded-xl alv-glow-btn px-4 py-2 text-xs font-extrabold text-white inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed"
                         >
-                          <ShoppingCart className="h-3.5 w-3.5" /> Comprar
+                          <ShoppingCart className="h-3.5 w-3.5" /> {purchasesPaused ? "En pausa" : "Comprar"}
                         </button>
                       </div>
                     </div>

@@ -8,6 +8,7 @@ import {
   type PaymentMethodInfo,
   type ProfileState,
   type SocialLinkInfo,
+  type StoreAnnouncementInfo,
 } from "@/components/providers/AppProvider";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCachedBootstrap } from "@/lib/cache/site-config";
@@ -58,6 +59,7 @@ export default async function RootLayout({
   let initialCurrencies: CurrencyInfo[] = [];
   let initialPaymentMethods: PaymentMethodInfo[] = [];
   let initialSocialLinks: SocialLinkInfo[] = [];
+  let initialAnnouncements: StoreAnnouncementInfo[] = [];
   let initialProfile: ProfileState | null = null;
   let initialBalanceUsd = "0.0000";
   let initialUnreadCount = 0;
@@ -72,6 +74,7 @@ export default async function RootLayout({
     initialCurrencies = bootstrap.currencies;
     initialPaymentMethods = bootstrap.paymentMethods;
     initialSocialLinks = bootstrap.socialLinks;
+    initialAnnouncements = bootstrap.announcements || [];
 
     const authRes = await supabase.auth.getUser();
     const user = authRes.data?.user;
@@ -113,6 +116,7 @@ export default async function RootLayout({
           initialCurrencies={initialCurrencies}
           initialPaymentMethods={initialPaymentMethods}
           initialSocialLinks={initialSocialLinks}
+          initialAnnouncements={initialAnnouncements}
           initialProfile={initialProfile}
           initialBalanceUsd={initialBalanceUsd}
           initialUnreadCount={initialUnreadCount}

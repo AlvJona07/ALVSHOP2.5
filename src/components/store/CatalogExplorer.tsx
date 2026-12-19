@@ -3,6 +3,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
   ChevronRight,
   Flame,
   FolderOpen,
@@ -14,6 +18,7 @@ import {
   ShoppingCart,
   Zap,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatMoney } from "@/lib/constants";
 import { buildGoogleFontsHref, getFontCss } from "@/lib/fonts";
@@ -24,6 +29,10 @@ import {
   FreeFireGiftsView,
   isFreeFireGiftItem,
 } from "@/components/store/FreeFireGiftsView";
+import {
+  MaintenanceAlertModal,
+  findMatchingMaintenanceAlert,
+} from "@/components/store/StoreAnnouncementModal";
 
 function cleanPublicDescription(raw?: string | null, fallback = "Recarga directa por ID"): string {
   if (!raw) return fallback;
@@ -78,7 +87,13 @@ export function CatalogExplorer({
   showSearch?: boolean;
   compactHeader?: boolean;
 }) {
-  const { activeCurrency } = useApp();
+  const { activeCurrency, profile, announcements } = useApp();
+
+  const isAdmin = Boolean(
+    profile &&
+      !profile.is_guest &&
+      (profile.role === "admin_principal" || profile.role === "admin_secundario")
+  );
 
   const [nodes, setNodes] = useState<CatalogNode[]>([]);
   const [hasRelsProducts, setHasRelsProducts] = useState(false);
@@ -92,6 +107,9 @@ export function CatalogExplorer({
   const [checkoutInitFields, setCheckoutInitFields] = useState<
     Record<string, string> | undefined
   >(undefined);
+  const [reorderMode, setReorderMode] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [dismissedAlertKeys, setDismissedAlertKeys] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let active = true;
@@ -271,6 +289,93 @@ export function CatalogExplorer({
     return trail;
   }, [selectedGame, byId]);
 
+  // Reordenamiento en vivo de etiquetas (solo Admin)
+  async function moveChip(list: CatalogNode[], index: number, direction: -1 | 1) {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= list.length || savingOrder) return;
+
+    const reordered = [...list];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIdx, 0, moved);
+    const orderedIds = reordered.map((n) => n.id);
+    const orderRank = new Map(orderedIds.map((id, i) => [id, i]));
+
+    // Actualización optimista inmediata en la UI
+    setNodes((prev) => {
+      const next = [...prev];
+      const positions: number[] = [];
+      const subset: CatalogNode[] = [];
+      next.forEach((n, idx) => {
+        if (orderRank.has(n.id)) {
+          positions.push(idx);
+          subset.push(n);
+        }
+      });
+      subset.sort((a, b) => (orderRank.get(a.id) ?? 0) - (orderRank.get(b.id) ?? 0));
+      positions.forEach((pos, idx) => {
+        next[pos] = subset[idx];
+      });
+      return next;
+    });
+
+    setSavingOrder(true);
+    try {
+      const res = await fetch("/api/admin/catalog/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderedIds }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || "No se pudo guardar el orden");
+      }
+      toast.success("Orden de etiquetas actualizado en tiempo real.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error al reordenar");
+    } finally {
+      setSavingOrder(false);
+    }
+  }
+
+  // Aviso de mantenimiento activo para la vista/subcategoría actual
+  const activeMaintenanceAlert = useMemo(() => {
+    if (selectedGame) {
+      const activeTabNode =
+        selectedSubTabId !== "all" && selectedSubTabId !== "__ff_gifts__"
+          ? byId.get(selectedSubTabId)
+          : null;
+      const categoryIds = [
+        ...(activeTabNode ? [activeTabNode.id] : []),
+        selectedGame.id,
+        ...(selectedGame.parent_id ? [selectedGame.parent_id] : []),
+      ];
+      return findMatchingMaintenanceAlert(announcements, {
+        scope:
+          selectedSubTabId === "__ff_gifts__" || showGiftsInteractiveView
+            ? "ff_gifts"
+            : undefined,
+        categoryIds,
+        activeTabName: activeTabNode?.name || selectedGame.name,
+      });
+    }
+    if (selectedCatId !== "all") {
+      const catNode = byId.get(selectedCatId);
+      return findMatchingMaintenanceAlert(announcements, {
+        categoryIds: [selectedCatId],
+        activeTabName: catNode?.name,
+      });
+    }
+    return null;
+  }, [announcements, selectedGame, selectedSubTabId, selectedCatId, byId, showGiftsInteractiveView]);
+
+  const currentAlertDismissKey = activeMaintenanceAlert
+    ? `${activeMaintenanceAlert.id}:${selectedGameId || selectedCatId}:${selectedSubTabId}`
+    : null;
+  const showMaintenanceModal = Boolean(
+    activeMaintenanceAlert && currentAlertDismissKey && !dismissedAlertKeys[currentAlertDismissKey]
+  );
+  const purchasesPaused = Boolean(activeMaintenanceAlert?.pause_purchases);
+
   // ---------------------------------------------------------------------------
   // VISTA 2: DENTRO DE UN JUEGO / SERVICIO (Banner + Pastillas + Grid 2 cols)
   // ---------------------------------------------------------------------------
@@ -344,7 +449,7 @@ export function CatalogExplorer({
         {isFreeFireSelected && hasRelsProducts && <RelsLiveStockBanner />}
 
         {/* Pastillas / Pestañas internas (Subcategorías + Likes si es Free Fire) */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex flex-wrap items-center gap-2 pb-1">
           <button
             type="button"
             onClick={() => setSelectedSubTabId("all")}
@@ -358,34 +463,57 @@ export function CatalogExplorer({
             Todos
           </button>
 
-          {gameSubTabs.map((sub) => {
+          {gameSubTabs.map((sub, idx) => {
             const active = selectedSubTabId === sub.id;
             const cs = sub.chip_style;
             const hasCustom = Boolean(cs && (cs.bg || cs.text || cs.border));
             return (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => setSelectedSubTabId(sub.id)}
-                style={
-                  !active && hasCustom
-                    ? {
-                        backgroundColor: cs?.bg || undefined,
-                        color: cs?.text || undefined,
-                        borderColor: cs?.border || undefined,
-                      }
-                    : undefined
-                }
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
-                  active
-                    ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
-                    : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+              <div key={sub.id} className="inline-flex items-center gap-1">
+                {isAdmin && reorderMode && (
+                  <button
+                    type="button"
+                    disabled={idx === 0 || savingOrder}
+                    onClick={() => void moveChip(gameSubTabs, idx, -1)}
+                    title="Mover a la izquierda"
+                    className="h-7 w-7 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:bg-amber-500/35 disabled:opacity-30 inline-flex items-center justify-center"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                  </button>
                 )}
-              >
-                {cs?.icon && <span>{cs.icon}</span>}
-                <span>{cs?.label?.trim() || sub.name}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubTabId(sub.id)}
+                  style={
+                    !active && hasCustom
+                      ? {
+                          backgroundColor: cs?.bg || undefined,
+                          color: cs?.text || undefined,
+                          borderColor: cs?.border || undefined,
+                        }
+                      : undefined
+                  }
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+                    active
+                      ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+                      : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+                  )}
+                >
+                  {cs?.icon && <span>{cs.icon}</span>}
+                  <span>{cs?.label?.trim() || sub.name}</span>
+                </button>
+                {isAdmin && reorderMode && (
+                  <button
+                    type="button"
+                    disabled={idx === gameSubTabs.length - 1 || savingOrder}
+                    onClick={() => void moveChip(gameSubTabs, idx, 1)}
+                    title="Mover a la derecha"
+                    className="h-7 w-7 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:bg-amber-500/35 disabled:opacity-30 inline-flex items-center justify-center"
+                  >
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             );
           })}
 
@@ -412,7 +540,46 @@ export function CatalogExplorer({
               <Flame className="h-3.5 w-3.5 text-rose-400" /> Likes
             </Link>
           )}
+
+          {isAdmin && gameSubTabs.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setReorderMode((r) => !r)}
+              className={cn(
+                "ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold border transition",
+                reorderMode
+                  ? "bg-amber-500 text-slate-950 border-amber-400"
+                  : "bg-[#111827] border-amber-500/35 text-amber-300 hover:bg-amber-500/15"
+              )}
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+              {reorderMode ? "Listo" : "Ordenar etiquetas"}
+            </button>
+          )}
         </div>
+
+        {activeMaintenanceAlert && (
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/40 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-amber-200">
+              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>
+                <strong className="text-amber-300">{activeMaintenanceAlert.title}:</strong>{" "}
+                {activeMaintenanceAlert.subtitle || activeMaintenanceAlert.message}
+              </span>
+            </div>
+            {currentAlertDismissKey && (
+              <button
+                type="button"
+                onClick={() =>
+                  setDismissedAlertKeys((prev) => ({ ...prev, [currentAlertDismissKey]: false }))
+                }
+                className="text-[11px] font-bold text-amber-300 underline hover:text-white"
+              >
+                Ver aviso completo
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Cabecera de paquetes */}
         <div className="flex items-end justify-between gap-2">
@@ -431,6 +598,8 @@ export function CatalogExplorer({
           <FreeFireGiftsView
             items={gamePackages}
             fallbackImage={selectedGame.image_url}
+            purchasesPaused={purchasesPaused}
+            pausedLabel={activeMaintenanceAlert?.title || null}
             onBuy={({ item, quantity, playerId, giftMessage }) => {
               setCheckoutInitQty(quantity);
               setCheckoutInitFields({
@@ -506,7 +675,10 @@ export function CatalogExplorer({
                     </span>
                     <button
                       type="button"
-                      disabled={pkg.stock_available !== null && pkg.stock_available <= 0}
+                      disabled={
+                        purchasesPaused ||
+                        (pkg.stock_available !== null && pkg.stock_available <= 0)
+                      }
                       onClick={() => {
                         setCheckoutInitQty(undefined);
                         setCheckoutInitFields(undefined);
@@ -514,7 +686,7 @@ export function CatalogExplorer({
                       }}
                       className="inline-flex items-center gap-1 rounded-xl alv-glow-btn px-3 py-1.5 text-[11px] sm:text-xs font-extrabold text-white disabled:opacity-40 shrink-0"
                     >
-                      Comprar
+                      {purchasesPaused ? "En pausa" : "Comprar"}
                     </button>
                   </div>
                 </div>
@@ -531,6 +703,15 @@ export function CatalogExplorer({
             setCheckoutItem(null);
             setCheckoutInitQty(undefined);
             setCheckoutInitFields(undefined);
+          }}
+        />
+
+        <MaintenanceAlertModal
+          announcement={showMaintenanceModal ? activeMaintenanceAlert : null}
+          onClose={() => {
+            if (currentAlertDismissKey) {
+              setDismissedAlertKeys((prev) => ({ ...prev, [currentAlertDismissKey]: true }));
+            }
           }}
         />
       </div>
@@ -570,7 +751,7 @@ export function CatalogExplorer({
       )}
 
       {/* Cápsulas de Categorías (Chips horizontales sin recargar la página) */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap items-center gap-2 pb-1">
         <button
           type="button"
           onClick={() => {
@@ -587,48 +768,71 @@ export function CatalogExplorer({
           Todo
         </button>
 
-        {rootCategories.map((cat) => {
+        {rootCategories.map((cat, idx) => {
           const active = selectedCatId === cat.id && !search;
           const cs = cat.chip_style;
           const hasCustom = Boolean(cs && (cs.bg || cs.text || cs.border));
           return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => {
-                setSearch("");
-                setSelectedCatId(cat.id);
-              }}
-              style={
-                !active && hasCustom
-                  ? {
-                      backgroundColor: cs?.bg || undefined,
-                      color: cs?.text || undefined,
-                      borderColor: cs?.border || undefined,
-                    }
-                  : undefined
-              }
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
-                active
-                  ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
-                  : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+            <div key={cat.id} className="inline-flex items-center gap-1">
+              {isAdmin && reorderMode && (
+                <button
+                  type="button"
+                  disabled={idx === 0 || savingOrder}
+                  onClick={() => void moveChip(rootCategories, idx, -1)}
+                  title="Mover a la izquierda"
+                  className="h-7 w-7 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:bg-amber-500/35 disabled:opacity-30 inline-flex items-center justify-center"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                </button>
               )}
-            >
-              {cs?.icon ? (
-                <span>{cs.icon}</span>
-              ) : (
-                cat.image_url && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={cat.image_url}
-                    alt={cat.name}
-                    className="h-4 w-4 rounded-full object-cover"
-                  />
-                )
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setSelectedCatId(cat.id);
+                }}
+                style={
+                  !active && hasCustom
+                    ? {
+                        backgroundColor: cs?.bg || undefined,
+                        color: cs?.text || undefined,
+                        borderColor: cs?.border || undefined,
+                      }
+                    : undefined
+                }
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap border transition",
+                  active
+                    ? "bg-[#0066FF] border-[#0066FF] text-white shadow-lg shadow-blue-600/25"
+                    : "bg-[#111827] border-slate-800 text-slate-300 hover:border-sky-500/40 hover:text-white"
+                )}
+              >
+                {cs?.icon ? (
+                  <span>{cs.icon}</span>
+                ) : (
+                  cat.image_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={cat.image_url}
+                      alt={cat.name}
+                      className="h-4 w-4 rounded-full object-cover"
+                    />
+                  )
+                )}
+                <span>{cs?.label?.trim() || cat.name}</span>
+              </button>
+              {isAdmin && reorderMode && (
+                <button
+                  type="button"
+                  disabled={idx === rootCategories.length - 1 || savingOrder}
+                  onClick={() => void moveChip(rootCategories, idx, 1)}
+                  title="Mover a la derecha"
+                  className="h-7 w-7 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:bg-amber-500/35 disabled:opacity-30 inline-flex items-center justify-center"
+                >
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
               )}
-              <span>{cs?.label?.trim() || cat.name}</span>
-            </button>
+            </div>
           );
         })}
 
@@ -638,6 +842,22 @@ export function CatalogExplorer({
         >
           <Flame className="h-3.5 w-3.5 text-rose-400" /> Likes Free Fire
         </Link>
+
+        {isAdmin && rootCategories.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setReorderMode((r) => !r)}
+            className={cn(
+              "ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold border transition",
+              reorderMode
+                ? "bg-amber-500 text-slate-950 border-amber-400"
+                : "bg-[#111827] border-amber-500/35 text-amber-300 hover:bg-amber-500/15"
+            )}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            {reorderMode ? "Listo" : "Ordenar etiquetas"}
+          </button>
+        )}
       </div>
 
       {/* Contador de resultados */}
@@ -773,6 +993,15 @@ export function CatalogExplorer({
       )}
 
       <CheckoutModal item={checkoutItem} onClose={() => setCheckoutItem(null)} />
+
+      <MaintenanceAlertModal
+        announcement={showMaintenanceModal ? activeMaintenanceAlert : null}
+        onClose={() => {
+          if (currentAlertDismissKey) {
+            setDismissedAlertKeys((prev) => ({ ...prev, [currentAlertDismissKey]: true }));
+          }
+        }}
+      />
     </div>
   );
 }

@@ -41,6 +41,18 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"store_announcements": {
+                  Row: {
+                    "active_services_note": string | null,"created_at": string,"cta_primary_text": string,"cta_primary_url": string | null,"cta_secondary_text": string | null,"icon_type": string,"id": string,"is_active": boolean,"kind": string,"message": string,"pause_purchases": boolean,"sort_order": number,"subtitle": string | null,"target_label": string,"target_scope": string,"title": string,"updated_at": string,"whatsapp_url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active_services_note"?: string | null,"created_at"?: string,"cta_primary_text"?: string,"cta_primary_url"?: string | null,"cta_secondary_text"?: string | null,"icon_type"?: string,"id"?: string,"is_active"?: boolean,"kind"?: string,"message": string,"pause_purchases"?: boolean,"sort_order"?: number,"subtitle"?: string | null,"target_label"?: string,"target_scope"?: string,"title": string,"updated_at"?: string,"whatsapp_url"?: string | null
+                  }
+                  Update: {
+                    "active_services_note"?: string | null,"created_at"?: string,"cta_primary_text"?: string,"cta_primary_url"?: string | null,"cta_secondary_text"?: string | null,"icon_type"?: string,"id"?: string,"is_active"?: boolean,"kind"?: string,"message"?: string,"pause_purchases"?: boolean,"sort_order"?: number,"subtitle"?: string | null,"target_label"?: string,"target_scope"?: string,"title"?: string,"updated_at"?: string,"whatsapp_url"?: string | null
+                  }
+                  Relationships: []
                 },"catalog_custom_fields": {
                   Row: {
                     "field_key": string,"field_type": Database["public"]['Enums']["field_type"],"id": string,"is_required": boolean,"item_id": string,"label": string,"max_length": number,"placeholder": string | null,"sort_order": number,"use_player_validator": boolean,"validation": Database["public"]['Enums']["field_validation"]

@@ -16,6 +16,11 @@ import { formatMoney } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { CheckoutModal, type PurchasableItem } from "@/components/store/CheckoutModal";
 import { CatalogExplorer } from "@/components/store/CatalogExplorer";
+import {
+  MaintenanceAlertModal,
+  WhatsAppChannelModal,
+  findMatchingMaintenanceAlert,
+} from "@/components/store/StoreAnnouncementModal";
 
 interface CategoryCard {
   id: string;
@@ -33,10 +38,41 @@ export function HomeClient({
   initialCategories?: CategoryCard[];
   initialFeatured?: PurchasableItem[];
 }) {
-  const { branding, activeCurrency } = useApp();
+  const { branding, activeCurrency, announcements } = useApp();
   const [categories, setCategories] = useState<CategoryCard[]>(initialCategories || []);
   const [featuredItems, setFeaturedItems] = useState<PurchasableItem[]>(initialFeatured || []);
   const [selectedItem, setSelectedItem] = useState<PurchasableItem | null>(null);
+  const [dismissedHomeAlert, setDismissedHomeAlert] = useState(false);
+  const [showWaModal, setShowWaModal] = useState(false);
+
+  const homeMaintenance = findMatchingMaintenanceAlert(announcements, { scope: "home" });
+  const waChannelAnnouncement =
+    announcements.find((a) => a.is_active && a.kind === "whatsapp_channel") || null;
+
+  useEffect(() => {
+    // Regla: mostrar el modal del Canal de WhatsApp solo 1 vez por visita/sesión
+    // y nunca encimarlo si hay un aviso de mantenimiento activo en Inicio.
+    if (!waChannelAnnouncement || homeMaintenance) return;
+    try {
+      const seenKey = `alv_wa_channel_seen_${waChannelAnnouncement.id}`;
+      if (!window.sessionStorage.getItem(seenKey)) {
+        setShowWaModal(true);
+      }
+    } catch {
+      setShowWaModal(true);
+    }
+  }, [waChannelAnnouncement, homeMaintenance]);
+
+  function closeWaModal() {
+    setShowWaModal(false);
+    if (waChannelAnnouncement) {
+      try {
+        window.sessionStorage.setItem(`alv_wa_channel_seen_${waChannelAnnouncement.id}`, "1");
+      } catch {
+        // ignore
+      }
+    }
+  }
 
   useEffect(() => {
     if (initialCategories !== undefined) return;
@@ -218,6 +254,16 @@ export function HomeClient({
       )}
 
       <CheckoutModal item={selectedItem} onClose={() => setSelectedItem(null)} />
+
+      <MaintenanceAlertModal
+        announcement={!dismissedHomeAlert ? homeMaintenance : null}
+        onClose={() => setDismissedHomeAlert(true)}
+      />
+
+      <WhatsAppChannelModal
+        announcement={showWaModal && !homeMaintenance ? waChannelAnnouncement : null}
+        onClose={closeWaModal}
+      />
     </div>
   );
 }

@@ -1,12 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Flame, Heart, Loader2, Wallet } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Flame, Heart, Loader2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatMoney } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import {
+  MaintenanceAlertModal,
+  findMatchingMaintenanceAlert,
+} from "@/components/store/StoreAnnouncementModal";
 
 interface LikesPackage {
   id: string;
@@ -19,8 +23,19 @@ interface LikesPackage {
 
 export default function LikesFreeFirePage() {
   const router = useRouter();
-  const { activeCurrency, branding, profile, walletBalanceUsd, openTopupModal, refreshUserState } =
-    useApp();
+  const {
+    activeCurrency,
+    branding,
+    announcements,
+    profile,
+    walletBalanceUsd,
+    openTopupModal,
+    refreshUserState,
+  } = useApp();
+  const [dismissedLikesAlert, setDismissedLikesAlert] = useState(false);
+
+  const likesMaintenance = findMatchingMaintenanceAlert(announcements, { scope: "likes" });
+  const likesPaused = Boolean(likesMaintenance?.pause_purchases);
 
   const [packages, setPackages] = useState<LikesPackage[]>([]);
   const [selectedPkg, setSelectedPkg] = useState<LikesPackage | null>(null);
@@ -97,6 +112,10 @@ export default function LikesFreeFirePage() {
 
   async function handleBuyLikes(e: React.FormEvent) {
     e.preventDefault();
+    if (likesPaused) {
+      toast.error(likesMaintenance?.title || "El servicio de Likes está en mantenimiento temporal.");
+      return;
+    }
     if (!profile || profile.is_guest) {
       toast.error("Inicia sesión para enviar Likes a tu cuenta.");
       router.push("/login");
@@ -147,6 +166,25 @@ export default function LikesFreeFirePage() {
           Valida tu UID en tiempo real y recibe paquetes de Likes usando el saldo de tu billetera
         </p>
       </div>
+
+      {likesMaintenance && (
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-400/40 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-amber-200">
+            <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+            <span>
+              <strong className="text-amber-300">{likesMaintenance.title}:</strong>{" "}
+              {likesMaintenance.subtitle || likesMaintenance.message}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDismissedLikesAlert(false)}
+            className="text-[11px] font-bold text-amber-300 underline hover:text-white"
+          >
+            Ver aviso completo
+          </button>
+        </div>
+      )}
 
       <form onSubmit={handleBuyLikes} className="alv-card rounded-2xl p-6 space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -338,14 +376,19 @@ export default function LikesFreeFirePage() {
           </div>
           <button
             type="submit"
-            disabled={submitting || !selectedPkg}
+            disabled={submitting || !selectedPkg || likesPaused}
             className="w-full sm:w-auto rounded-xl alv-glow-btn px-8 py-3 text-sm font-extrabold text-white disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            Enviar Likes Ahora
+            {likesPaused ? "Servicio en Mantenimiento" : "Enviar Likes Ahora"}
           </button>
         </div>
       </form>
+
+      <MaintenanceAlertModal
+        announcement={!dismissedLikesAlert ? likesMaintenance : null}
+        onClose={() => setDismissedLikesAlert(true)}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import type {
   BrandingState,
   PaymentMethodInfo,
   SocialLinkInfo,
+  StoreAnnouncementInfo,
 } from "@/components/providers/AppProvider";
 
 export interface BootstrapPayload {
@@ -12,6 +13,7 @@ export interface BootstrapPayload {
   currencies: CurrencyInfo[];
   paymentMethods: PaymentMethodInfo[];
   socialLinks: SocialLinkInfo[];
+  announcements: StoreAnnouncementInfo[];
 }
 
 /**
@@ -24,7 +26,7 @@ export async function getCachedBootstrap(): Promise<BootstrapPayload> {
   if (cached) return cached;
 
   const admin = getSupabaseAdminClient();
-  const [brandingRes, curRes, pmRes, socialRes] = await Promise.all([
+  const [brandingRes, curRes, pmRes, socialRes, annRes] = await Promise.all([
     admin.from("branding_settings").select("*").eq("id", 1).maybeSingle(),
     admin
       .from("currencies")
@@ -41,6 +43,11 @@ export async function getCachedBootstrap(): Promise<BootstrapPayload> {
       .select("id, label, icon_url, url")
       .eq("is_active", true)
       .order("sort_order"),
+    admin
+      .from("store_announcements")
+      .select("*")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true }),
   ]);
 
   const branding: Partial<BrandingState> | null = brandingRes.data
@@ -66,6 +73,7 @@ export async function getCachedBootstrap(): Promise<BootstrapPayload> {
     currencies: curRes.data || [],
     paymentMethods,
     socialLinks: socialRes.data || [],
+    announcements: (annRes.data || []) as StoreAnnouncementInfo[],
   };
 
   await cacheSet("alv:bootstrap:v1", payload, 120);

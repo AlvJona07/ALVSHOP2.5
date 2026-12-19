@@ -81,6 +81,25 @@ export interface SocialLinkInfo {
   url: string;
 }
 
+export interface StoreAnnouncementInfo {
+  id: string;
+  kind: "maintenance" | "whatsapp_channel";
+  target_scope: string;
+  target_label: string;
+  is_active: boolean;
+  pause_purchases: boolean;
+  title: string;
+  subtitle: string | null;
+  message: string;
+  active_services_note: string | null;
+  cta_primary_text: string;
+  cta_primary_url: string | null;
+  cta_secondary_text: string | null;
+  whatsapp_url: string | null;
+  icon_type: "warning" | "diamond" | "gift" | "flame" | "whatsapp";
+  sort_order: number;
+}
+
 interface AppContextValue {
   branding: BrandingState;
   currencies: CurrencyInfo[];
@@ -88,6 +107,7 @@ interface AppContextValue {
   setCurrencyCode: (code: string) => void;
   paymentMethods: PaymentMethodInfo[];
   socialLinks: SocialLinkInfo[];
+  announcements: StoreAnnouncementInfo[];
   profile: ProfileState | null;
   effectiveRank: CustomerRank;
   walletBalanceUsd: string;
@@ -136,6 +156,7 @@ export function AppProvider({
   initialCurrencies,
   initialPaymentMethods,
   initialSocialLinks,
+  initialAnnouncements,
   initialProfile,
   initialBalanceUsd,
   initialUnreadCount,
@@ -145,6 +166,7 @@ export function AppProvider({
   initialCurrencies?: CurrencyInfo[];
   initialPaymentMethods?: PaymentMethodInfo[];
   initialSocialLinks?: SocialLinkInfo[];
+  initialAnnouncements?: StoreAnnouncementInfo[];
   initialProfile?: ProfileState | null;
   initialBalanceUsd?: string;
   initialUnreadCount?: number;
@@ -161,6 +183,9 @@ export function AppProvider({
     initialPaymentMethods || []
   );
   const [socialLinks, setSocialLinks] = useState<SocialLinkInfo[]>(initialSocialLinks || []);
+  const [announcements, setAnnouncements] = useState<StoreAnnouncementInfo[]>(
+    initialAnnouncements || []
+  );
   const [profile, setProfile] = useState<ProfileState | null>(initialProfile || null);
   const [walletBalanceUsd, setWalletBalanceUsd] = useState<string>(initialBalanceUsd || "0.0000");
   const [unreadNotifications, setUnreadNotifications] = useState<number>(initialUnreadCount || 0);
@@ -282,6 +307,7 @@ export function AppProvider({
       if (data.currencies?.length) setCurrencies(data.currencies);
       if (data.paymentMethods) setPaymentMethods(data.paymentMethods);
       if (data.socialLinks) setSocialLinks(data.socialLinks);
+      if (Array.isArray(data.announcements)) setAnnouncements(data.announcements);
     } catch {
       // ignore
     }
@@ -334,6 +360,7 @@ export function AppProvider({
       setCurrencyCode,
       paymentMethods,
       socialLinks,
+      announcements,
       profile,
       effectiveRank,
       walletBalanceUsd,
@@ -351,6 +378,7 @@ export function AppProvider({
       setCurrencyCode,
       paymentMethods,
       socialLinks,
+      announcements,
       profile,
       effectiveRank,
       walletBalanceUsd,

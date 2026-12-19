@@ -15,6 +15,7 @@ import {
   KeyRound,
   Link2,
   Lock,
+  Megaphone,
   Menu,
   MessageSquare,
   Palette,
@@ -57,6 +58,7 @@ const ADMIN_NAV: {
   { href: "/admin/notificaciones", label: "5.15 Notificaciones Push", permission: "notifications", icon: BellRing },
   { href: "/admin/pines", label: "5.16 Bóveda y Bot Pines", permission: "orders", icon: KeyRound },
   { href: "/admin/likes", label: "5.17 Likes Free Fire", permission: "catalog", icon: Flame },
+  { href: "/admin/avisos", label: "5.18 Avisos y Mantenimiento", permission: "branding", icon: Megaphone },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
